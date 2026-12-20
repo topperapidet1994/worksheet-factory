@@ -1,5 +1,5 @@
 """
-app.py — Worksheet Factory v20 (Multi-column template synced + non-overlapping)
+app.py — Worksheet Factory v21 (Fast preview, kid-scaled presets, ten-frame & clock ready)
 """
 import io
 import json
@@ -59,45 +59,46 @@ BORDERS = {
     "Kids Frame":   "border: 3.5px solid {primary}; border-radius: 12px; padding: 10px; background: {accent};",
 }
 
+# ขยายฟอนต์และรูปให้เหมาะกับช่วงวัยเด็กมากขึ้น
 GRADE_PRESETS = {
-    "Pre-K": {"font_size": 15.0, "title_size": 24, "img_size": 38, "columns": 2, "gap": 18, "row_gap": 12, "ak_columns": 2},
-    "K":     {"font_size": 14.0, "title_size": 22, "img_size": 32, "columns": 2, "gap": 18, "row_gap": 11, "ak_columns": 3},
-    "1":     {"font_size": 13.0, "title_size": 21, "img_size": 28, "columns": 2, "gap": 18, "row_gap": 10, "ak_columns": 3},
-    "2":     {"font_size": 12.5, "title_size": 20, "img_size": 24, "columns": 2, "gap": 18, "row_gap": 10, "ak_columns": 3},
-    "3":     {"font_size": 12.0, "title_size": 19, "img_size": 22, "columns": 2, "gap": 16, "row_gap": 9,  "ak_columns": 3},
-    "4":     {"font_size": 11.5, "title_size": 19, "img_size": 20, "columns": 3, "gap": 14, "row_gap": 8,  "ak_columns": 4},
-    "5":     {"font_size": 11.0, "title_size": 19, "img_size": 18, "columns": 3, "gap": 14, "row_gap": 8,  "ak_columns": 4},
+    "Pre-K": {"font_size": 17.0, "title_size": 26, "img_size": 46, "columns": 2, "gap": 18, "row_gap": 14, "ak_columns": 2},
+    "K":     {"font_size": 15.5, "title_size": 24, "img_size": 40, "columns": 2, "gap": 18, "row_gap": 13, "ak_columns": 2},
+    "1":     {"font_size": 14.5, "title_size": 23, "img_size": 36, "columns": 2, "gap": 18, "row_gap": 12, "ak_columns": 3},
+    "2":     {"font_size": 13.5, "title_size": 22, "img_size": 32, "columns": 2, "gap": 18, "row_gap": 11, "ak_columns": 3},
+    "3":     {"font_size": 13.0, "title_size": 21, "img_size": 28, "columns": 2, "gap": 16, "row_gap": 10, "ak_columns": 3},
+    "4":     {"font_size": 12.0, "title_size": 20, "img_size": 24, "columns": 3, "gap": 14, "row_gap": 9,  "ak_columns": 4},
+    "5":     {"font_size": 11.5, "title_size": 20, "img_size": 22, "columns": 3, "gap": 14, "row_gap": 9,  "ak_columns": 4},
 }
 
 GRADE_MIN_SCALE = {
-    "Pre-K": 0.65,
-    "K":     0.60,
-    "1":     0.55,
-    "2":     0.52,
-    "3":     0.50,
-    "4":     0.48,
-    "5":     0.45,
+    "Pre-K": 0.78,
+    "K":     0.72,
+    "1":     0.68,
+    "2":     0.64,
+    "3":     0.60,
+    "4":     0.56,
+    "5":     0.54,
 }
 
 GRADE_MAX_SCALE = {
-    "Pre-K": 1.25,
-    "K":     1.25,
+    "Pre-K": 1.30,
+    "K":     1.30,
     "1":     1.25,
     "2":     1.25,
     "3":     1.25,
-    "4":     1.30,
-    "5":     1.30,
+    "4":     1.25,
+    "5":     1.25,
 }
 
 LAYOUTS = {
     "Auto (by Grade)":         {},
-    "2 Columns (Recommended)": {"columns": 2, "gap": 18, "row_gap": 10, "visual_align": "left"},
-    "3 Columns (Compact)":     {"columns": 3, "gap": 14, "row_gap": 8,  "visual_align": "left"},
+    "2 Columns (Recommended)": {"columns": 2, "gap": 18, "row_gap": 12, "visual_align": "left"},
+    "3 Columns (Compact)":     {"columns": 3, "gap": 14, "row_gap": 9,  "visual_align": "left"},
     "1 Column (Spacious)":     {"columns": 1, "gap": 0,  "row_gap": 18, "visual_align": "center"},
 }
 
 DEFAULT_PROBLEMS_PER_PAGE = {
-    "Pre-K": 8, "K": 10, "1": 12, "2": 12, "3": 15, "4": 15, "5": 15,
+    "Pre-K": 6, "K": 8, "1": 10, "2": 10, "3": 12, "4": 15, "5": 15,
 }
 
 env = Environment(loader=FileSystemLoader("templates"))
@@ -189,7 +190,7 @@ def cached_data_uri(url: str):
         im = Image.open(io.BytesIO(r.content))
         if im.mode in ("RGBA", "P"):
             im = im.convert("RGBA")
-        im.thumbnail((200, 200), Image.LANCZOS)
+        im.thumbnail((220, 220), Image.LANCZOS)
         buf = io.BytesIO()
         im.save(buf, format="PNG", optimize=True)
         b64 = base64.b64encode(buf.getvalue()).decode("utf-8")
@@ -226,9 +227,9 @@ def build_layout(layout_name, preset):
     if cols == 1:
         img_size = preset["img_size"]
     elif cols == 2:
-        img_size = min(preset["img_size"], 34)
+        img_size = min(preset["img_size"], 42)
     else:
-        img_size = min(preset["img_size"], 22)
+        img_size = min(preset["img_size"], 26)
 
     layout["img_size"] = img_size
     return layout
@@ -236,10 +237,12 @@ def build_layout(layout_name, preset):
 
 def _compute_max_svg_height(columns: int, topic: str, scale: float) -> int:
     if topic == "Telling Time":
-        base_h = 175 if columns == 1 else (132 if columns == 2 else 98)
+        base_h = 195 if columns == 1 else (148 if columns == 2 else 112)
+    elif topic in ("Ten Frames", "Making 10"):
+        base_h = 165 if columns == 1 else (126 if columns == 2 else 96)
     else:
-        base_h = 140 if columns == 1 else (64 if columns == 2 else 52)
-    return max(36, int(round(base_h * scale)))
+        base_h = 155 if columns == 1 else (68 if columns == 2 else 56)
+    return max(40, int(round(base_h * scale)))
 
 
 def make_scale_ctx(problems_dicts, theme, layout_base, border_css, meta, scale, topic, font_scale=1.0, img_scale=1.0):
@@ -256,16 +259,16 @@ def make_scale_ctx(problems_dicts, theme, layout_base, border_css, meta, scale, 
     cols = layout_base["columns"]
 
     layout = dict(layout_base)
-    layout["font_size"] = round(max(8.5, eff_font), 2)
-    layout["img_size"] = max(12, int(round(eff_img)))
-    layout["row_gap"] = max(4, int(round(layout_base["row_gap"] * scale)))
-    layout["gap"] = max(8, int(round(layout_base.get("gap", 16) * scale))) if cols > 1 else 0
+    layout["font_size"] = round(max(9.5, eff_font), 2)
+    layout["img_size"] = max(16, int(round(eff_img)))
+    layout["row_gap"] = max(5, int(round(layout_base["row_gap"] * scale)))
+    layout["gap"] = max(10, int(round(layout_base.get("gap", 16) * scale))) if cols > 1 else 0
     layout["work_space"] = int(round(base_ws * scale))
     layout["max_svg_height"] = _compute_max_svg_height(cols, topic, scale)
     layout["show_visual"] = True
 
     th = dict(theme)
-    th["title_size"] = round(max(13.0, theme["title_size"] * scale), 1)
+    th["title_size"] = round(max(14.0, theme["title_size"] * scale), 1)
 
     return {
         "problems": problems_dicts,
@@ -313,16 +316,16 @@ def make_ak_ctx(problems_dicts, theme, layout_base, border_css, meta, scale, top
     cols = layout_base["columns"]
 
     layout = dict(layout_base)
-    layout["font_size"] = round(max(8.5, eff_font), 2)
-    layout["img_size"] = max(12, int(round(eff_img)))
-    layout["row_gap"] = max(4, int(round(layout_base["row_gap"] * scale)))
-    layout["gap"] = max(8, int(round(layout_base.get("gap", 16) * scale))) if cols > 1 else 0
+    layout["font_size"] = round(max(9.5, eff_font), 2)
+    layout["img_size"] = max(16, int(round(eff_img)))
+    layout["row_gap"] = max(5, int(round(layout_base["row_gap"] * scale)))
+    layout["gap"] = max(10, int(round(layout_base.get("gap", 16) * scale))) if cols > 1 else 0
     layout["work_space"] = int(round(base_ws * scale))
     layout["max_svg_height"] = _compute_max_svg_height(cols, topic, scale)
     layout["show_visual"] = True
 
     th = dict(theme)
-    th["title_size"] = round(max(13.0, theme["title_size"] * scale), 1)
+    th["title_size"] = round(max(14.0, theme["title_size"] * scale), 1)
 
     return {
         "problems": ak_probs,
@@ -355,7 +358,7 @@ def compute_batch_plan(grade: str, topic: str, style: str,
                        theme_name: str, font_name: str, border_name: str, layout_name: str,
                        font_scale: float, img_scale: float,
                        title_final: str, footer_text: str,
-                       image_pool_json: str):
+                       image_pool_json: str, fast_mode: bool = True):
     try:
         image_pool = json.loads(image_pool_json) if image_pool_json else None
     except Exception:
@@ -368,15 +371,18 @@ def compute_batch_plan(grade: str, topic: str, style: str,
     theme["title_size"] = preset["title_size"]
     border_css = BORDERS[border_name].format(primary=theme["primary"], accent=theme["accent_bg"])
 
-    if total_pages <= 2:
-        sample_idx = list(range(total_pages))
+    if fast_mode or total_pages == 1:
+        sample_idx = [0]
+    elif total_pages <= 2:
+        sample_idx = [0, 1]
     else:
-        sample_idx = sorted(set([0, total_pages // 2, total_pages - 1]))
+        sample_idx = [0, total_pages - 1]
 
-    min_scale = GRADE_MIN_SCALE.get(grade, 0.50)
+    min_scale = GRADE_MIN_SCALE.get(grade, 0.60)
     max_scale = GRADE_MAX_SCALE.get(grade, 1.25)
 
-    for try_pp in range(pp_requested, max(2, pp_requested - 5), -1):
+    max_reduce = 2 if fast_mode else 4
+    for try_pp in range(pp_requested, max(2, pp_requested - max_reduce), -1):
         if try_pp < 3:
             break
 
@@ -396,15 +402,16 @@ def compute_batch_plan(grade: str, topic: str, style: str,
                     return False
             return True
 
+        if fits_all(1.0):
+            return try_pp, min(1.0, max_scale), True, None
+
         if not fits_all(min_scale):
             continue
 
-        if fits_all(max_scale):
-            return try_pp, max_scale, True, None
-
-        lo, hi = min_scale, max_scale
+        lo, hi = min_scale, 1.0
         best = min_scale
-        for _ in range(3):
+        iters = 2 if fast_mode else 3
+        for _ in range(iters):
             mid = (lo + hi) / 2
             if fits_all(mid):
                 best = mid
@@ -424,13 +431,13 @@ def compute_batch_plan(grade: str, topic: str, style: str,
 # UI
 # ============================================================
 st.title("📝 Worksheet Factory")
-st.caption("Uniform layout across all pages · Preview = Batch exactly · Non-overlapping grids")
+st.caption("Kid-friendly sizing · True 10-Frames · Fast preview · Non-overlapping columns")
 
 st.markdown("##### ⚙️ Step 1 — Content & Style")
 
 grades = generators.get_grades()
 if "grade" not in st.session_state:
-    st.session_state.grade = "2"
+    st.session_state.grade = "K"
 
 r1c1, r1c2, r1c3, r1c4, r1c5 = st.columns([1.0, 2.0, 1.7, 1.3, 1.3])
 with r1c1:
@@ -454,13 +461,15 @@ with r1c4:
 with r1c5:
     layout_name = st.selectbox("📐 Layout", list(LAYOUTS.keys()), key="layout")
 
-r2c1, r2c2, r2c3 = st.columns([2, 2, 2])
+r2c1, r2c2, r2c3, r2c4 = st.columns([2, 2, 1.5, 1.5])
 with r2c1:
     font_name = st.selectbox("🔤 Font", list(FONTS.keys()), key="font")
 with r2c2:
     border_name = st.selectbox("🖼️ Border", list(BORDERS.keys()), key="border")
 with r2c3:
-    use_clipart = st.checkbox("🖼️ Use Clipart in Problems", value=False, key="use_clipart")
+    use_clipart = st.checkbox("🖼️ Use Clipart", value=False, key="use_clipart")
+with r2c4:
+    fast_preview = st.checkbox("⚡ Fast Preview", value=True, key="fast_preview")
 
 r3c1, r3c2 = st.columns([2, 2])
 with r3c1:
@@ -573,9 +582,9 @@ st.markdown("##### 🎨 Step 2 — Fine-tune & Preview")
 
 ft_c1, ft_c2, ft_c3, ft_c4, ft_c5 = st.columns([1.1, 1.1, 1.7, 1.1, 1.1])
 with ft_c1:
-    font_scale = st.slider("🔤 Font Size ×", 0.7, 1.4, 1.0, 0.05, key="font_scale")
+    font_scale = st.slider("🔤 Font Size ×", 0.8, 1.4, 1.0, 0.05, key="font_scale")
 with ft_c2:
-    img_scale = st.slider("🖼️ Image Size ×", 0.7, 1.4, 1.0, 0.05, key="img_scale")
+    img_scale = st.slider("🖼️ Image Size ×", 0.8, 1.4, 1.0, 0.05, key="img_scale")
 with ft_c3:
     title_override = st.text_input(
         "✏️ Title (override)", value="",
@@ -585,7 +594,7 @@ with ft_c3:
 with ft_c4:
     problems_per_page = st.number_input(
         "🔢 Problems / Page", min_value=3, max_value=30,
-        value=DEFAULT_PROBLEMS_PER_PAGE.get(grade, 10), step=1,
+        value=DEFAULT_PROBLEMS_PER_PAGE.get(grade, 8), step=1,
         key="problems_per_page",
     )
 with ft_c5:
@@ -611,7 +620,7 @@ title_final = title_override.strip() or f"{topic} — {style_name}"
 image_pool = selected_clipart_uris if (use_clipart and selected_clipart_uris) else None
 image_pool_json = json.dumps(image_pool, ensure_ascii=False) if image_pool else ""
 
-with st.spinner("Computing optimal uniform scale for all pages…"):
+with st.spinner("Computing optimal uniform scale…"):
     plan_pp, plan_scale, plan_ok, plan_err = compute_batch_plan(
         grade=grade,
         topic=topic,
@@ -628,6 +637,7 @@ with st.spinner("Computing optimal uniform scale for all pages…"):
         title_final=title_final,
         footer_text=footer_text,
         image_pool_json=image_pool_json,
+        fast_mode=bool(fast_preview),
     )
 
 if not plan_ok:
@@ -643,30 +653,29 @@ page1_probs_dicts = [p.__dict__ for p in page1_probs]
 
 meta_p1 = _build_meta(title_final, grade, topic, footer_text, 1, int(num_pages))
 
-with st.spinner("Rendering preview…"):
-    ws_ctx_p1 = make_scale_ctx(page1_probs_dicts, theme, layout, border_css, meta_p1, plan_scale, topic, font_scale, img_scale)
-    ws_preview_pdf = render_single_pdf("worksheet.html", json.dumps(ws_ctx_p1, ensure_ascii=False))
+ws_ctx_p1 = make_scale_ctx(page1_probs_dicts, theme, layout, border_css, meta_p1, plan_scale, topic, font_scale, img_scale)
+ws_preview_pdf = render_single_pdf("worksheet.html", json.dumps(ws_ctx_p1, ensure_ascii=False))
 
-    ak_ctx_p1 = make_ak_ctx(page1_probs_dicts, theme, layout, border_css, meta_p1, plan_scale, topic, font_scale, img_scale)
-    ak_preview_pdf = render_single_pdf("answer_key.html", json.dumps(ak_ctx_p1, ensure_ascii=False))
+ak_ctx_p1 = make_ak_ctx(page1_probs_dicts, theme, layout, border_css, meta_p1, plan_scale, topic, font_scale, img_scale)
+ak_preview_pdf = render_single_pdf("answer_key.html", json.dumps(ak_ctx_p1, ensure_ascii=False))
 
 if plan_pp < int(problems_per_page):
     st.warning(
         f"⚠️ **Auto-reduced** Problems/Page: **{int(problems_per_page)}** → **{plan_pp}** "
-        f"so that all {int(num_pages)} pages fit at uniform scale **{plan_scale*100:.0f}%**."
+        f"so that pages fit at uniform scale **{plan_scale*100:.0f}%**."
     )
 
 font_actual = ws_ctx_p1["layout"]["font_size"]
 img_actual = ws_ctx_p1["layout"]["img_size"]
 st.info(
-    f"🔒 **UNIFORM scale for ALL pages:** {plan_scale*100:.0f}% · "
+    f"🔒 **UNIFORM scale:** {plan_scale*100:.0f}% · "
     f"Font ≈ {font_actual:.1f}pt · Image ≈ {img_actual:.0f}px · "
-    f"Problems: **{plan_pp}** × **{int(num_pages)}** pages = **{plan_pp * int(num_pages)}** total · "
-    f"Preview = Batch (identical)"
+    f"Problems: **{plan_pp}** × **{int(num_pages)}** pages = **{plan_pp * int(num_pages)}** total"
 )
 
 preview_ws_hash = hashlib.md5(ws_preview_pdf).hexdigest()
 preview_ak_hash = hashlib.md5(ak_preview_pdf).hexdigest()
+preview_dpi = 85 if fast_preview else 110
 
 pv_tab1, pv_tab2 = st.tabs([
     "👁️ Preview — Worksheet (Page 1)",
@@ -674,11 +683,11 @@ pv_tab1, pv_tab2 = st.tabs([
 ])
 
 with pv_tab1:
-    pngs = pdf_to_pngs_cached(preview_ws_hash, ws_preview_pdf, 110)
+    pngs = pdf_to_pngs_cached(preview_ws_hash, ws_preview_pdf, preview_dpi)
     st.image(pngs[0], width="stretch")
 
 with pv_tab2:
-    pngs_ak = pdf_to_pngs_cached(preview_ak_hash, ak_preview_pdf, 110)
+    pngs_ak = pdf_to_pngs_cached(preview_ak_hash, ak_preview_pdf, preview_dpi)
     st.image(pngs_ak[0], width="stretch")
 
 st.markdown("##### 📄 Step 3 — Generate All Pages")
@@ -709,7 +718,7 @@ if generate_btn:
 
         if pdf_page_count(ws_pdf) > 1:
             fallback_pages.append(p_idx + 1)
-            for sc in [round(target_scale - 0.04 * i, 2) for i in range(1, 12) if target_scale - 0.04 * i >= 0.35]:
+            for sc in [round(target_scale - 0.05 * i, 2) for i in range(1, 8) if target_scale - 0.05 * i >= 0.45]:
                 ctx_try = make_scale_ctx(probs_dicts, theme, layout, border_css, meta_pg, sc, topic, font_scale, img_scale)
                 pdf_try = render_single_pdf("worksheet.html", json.dumps(ctx_try, ensure_ascii=False))
                 if pdf_page_count(pdf_try) == 1:
@@ -720,7 +729,7 @@ if generate_btn:
         ak_ctx = make_ak_ctx(probs_dicts, theme, layout, border_css, meta_pg, target_scale, topic, font_scale, img_scale)
         ak_pdf = render_single_pdf("answer_key.html", json.dumps(ak_ctx, ensure_ascii=False))
         if pdf_page_count(ak_pdf) > 1:
-            for sc in [round(target_scale - 0.04 * i, 2) for i in range(1, 12) if target_scale - 0.04 * i >= 0.35]:
+            for sc in [round(target_scale - 0.05 * i, 2) for i in range(1, 8) if target_scale - 0.05 * i >= 0.45]:
                 ctx_try = make_ak_ctx(probs_dicts, theme, layout, border_css, meta_pg, sc, topic, font_scale, img_scale)
                 pdf_try = render_single_pdf("answer_key.html", json.dumps(ctx_try, ensure_ascii=False))
                 if pdf_page_count(pdf_try) == 1:
@@ -772,9 +781,9 @@ if "last_result" in st.session_state:
 
     def render_pages_grid(pdf_bytes, pdf_hash, total):
         if total == 1:
-            st.image(pdf_to_pngs_cached(pdf_hash, pdf_bytes, 110)[0], width="stretch")
+            st.image(pdf_to_pngs_cached(pdf_hash, pdf_bytes, 95)[0], width="stretch")
         else:
-            dpi = 60 if total > 24 else (75 if total > 9 else 90)
+            dpi = 55 if total > 24 else (70 if total > 9 else 85)
             pngs = pdf_to_pngs_cached(pdf_hash, pdf_bytes, dpi)
             for i in range(0, len(pngs), 3):
                 row = st.columns(3)
@@ -807,6 +816,4 @@ if "last_result" in st.session_state:
         zip_buf = io.BytesIO()
         with zipfile.ZipFile(zip_buf, "w", zipfile.ZIP_DEFLATED) as zf:
             zf.writestr(f"{base}_worksheet.pdf", res["worksheet_pdf"])
-            zf.writestr(f"{base}_answer_key.pdf", res["answer_pdf"])
-            zf.writestr(f"{base}_worksheet_and_key.pdf", res["combined_pdf"])
-        st.download_button("📁 ZIP (all 3)", zip_buf.getvalue(), f"{base}_bundle.zip", "application/zip", width="stretch")
+            zf.writestr(f"{base}_answer_key.
