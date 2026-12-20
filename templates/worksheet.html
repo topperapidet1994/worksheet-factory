@@ -32,7 +32,7 @@
     font-family: "{{ theme.font_family }}", "Nunito", Arial, sans-serif;
     color: {{ theme.text }};
     font-size: {{ layout.font_size }}pt;
-    line-height: 1.25;
+    line-height: 1.22;
   }
 
   .page-frame {
@@ -121,6 +121,7 @@
     flex-direction: row;
     gap: 12px;
     min-height: 0;
+    overflow: hidden;
   }
   .problem-col {
     flex: 1 1 0;
@@ -129,6 +130,7 @@
     flex-direction: column;
     justify-content: space-evenly;
     padding: 0 8px;
+    overflow: hidden;
   }
   .problem-col:first-child { padding-left: 0; }
   .problem-col:last-child  { padding-right: 0; }
@@ -136,8 +138,10 @@
 
   .problem {
     width: 100%;
+    min-width: 0;
     break-inside: avoid;
     page-break-inside: avoid;
+    overflow: hidden;
   }
 
   .q-row {
@@ -190,12 +194,21 @@
   .visual-html {
     margin: 2px 0 0 0;
     width: 100%;
+    max-width: 100%;
+    overflow: hidden;
   }
   .visual-html svg {
     width: 100%;
+    max-width: 100%;
     height: auto;
-    max-height: 60px;
+    max-height: 54px;
     display: block;
+  }
+  .visual-html svg[data-kind="clock"] {
+    max-height: {{ 150 if layout.columns == 1 else (115 if layout.columns == 2 else 88) }}px;
+  }
+  .visual-html svg[data-kind="large-visual"] {
+    max-height: {{ 130 if layout.columns == 1 else (92 if layout.columns == 2 else 72) }}px;
   }
 
   .pattern-row { display: flex; align-items: center; gap: 3px; flex-wrap: wrap; }
