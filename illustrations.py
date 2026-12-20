@@ -4,10 +4,22 @@ illustrations.py — SVG illustrations (WeasyPrint safe, compact)
 import math
 
 
-def number_line(start=0, end=10, step=1, highlight=None, jump_from=None, jump_to=None, width=480):
+def number_line(start=0, end=10, step=1, highlight=None, jump_from=None, jump_to=None, width=520):
     highlight = highlight or []
-    n = max((end - start) // step, 1)
-    pad, h = 30, 86
+    vals_to_cover = [end]
+    if jump_from is not None:
+        vals_to_cover.append(jump_from)
+    if jump_to is not None:
+        vals_to_cover.append(jump_to)
+    vals_to_cover.extend(highlight)
+    effective_end = max(vals_to_cover)
+
+    step = max(step, 1)
+    n = max((effective_end - start) // step, 1)
+    if start + n * step < effective_end:
+        n += 1
+
+    pad, h = 26, 86
     parts = [
         f'<svg viewBox="0 0 {width} {h}" preserveAspectRatio="xMidYMid meet" '
         f'xmlns="http://www.w3.org/2000/svg" '
@@ -15,20 +27,23 @@ def number_line(start=0, end=10, step=1, highlight=None, jump_from=None, jump_to
     ]
     y = h - 26
 
+    line_end = width - pad - 10
     parts.append(
-        f'<line x1="{pad}" y1="{y}" x2="{width-pad}" y2="{y}" '
+        f'<line x1="{pad}" y1="{y}" x2="{line_end}" y2="{y}" '
         f'stroke="#334155" stroke-width="2.2" stroke-linecap="round"/>'
     )
     parts.append(
-        f'<polygon points="{width-pad+7},{y} {width-pad},{y-4.5} {width-pad},{y+4.5}" fill="#334155"/>'
+        f'<polygon points="{line_end+8},{y} {line_end},{y-4.5} {line_end},{y+4.5}" fill="#334155"/>'
     )
 
+    span = max(n * step, 1)
+
     if jump_from is not None and jump_to is not None:
-        x1 = pad + (width - 2 * pad) * (jump_from - start) / n
-        x2 = pad + (width - 2 * pad) * (jump_to - start) / n
+        x1 = pad + (line_end - pad) * (jump_from - start) / span
+        x2 = pad + (line_end - pad) * (jump_to - start) / span
         mx = (x1 + x2) / 2
         dx = abs(x2 - x1)
-        arc_h = min(34, max(14, dx * 0.16))
+        arc_h = min(32, max(14, dx * 0.16))
         my = y - 14 - arc_h
 
         parts.append(
@@ -44,7 +59,7 @@ def number_line(start=0, end=10, step=1, highlight=None, jump_from=None, jump_to
 
     for i in range(n + 1):
         val = start + i * step
-        x = pad + (width - 2 * pad) * i / n
+        x = pad + (line_end - pad) * i / n
         if val == jump_from:
             col = "#2c5aa0"
         elif val == jump_to or val in highlight:
@@ -55,7 +70,7 @@ def number_line(start=0, end=10, step=1, highlight=None, jump_from=None, jump_to
         parts.append(f'<line x1="{x:.1f}" y1="{y-6}" x2="{x:.1f}" y2="{y+6}" stroke="{col}" stroke-width="2"/>')
         parts.append(
             f'<text x="{x:.1f}" y="{y+22}" text-anchor="middle" '
-            f'font-family="Arial, sans-serif" font-size="12.5" font-weight="700" fill="{col}">{val}</text>'
+            f'font-family="Arial, sans-serif" font-size="12" font-weight="700" fill="{col}">{val}</text>'
         )
 
     parts.append('</svg>')
