@@ -19,8 +19,8 @@
     @bottom-right {
       content: "Page {{ meta.page_num }} of {{ meta.total_pages }}";
       font-size: 8pt;
-      color: #b91c1c;
-      font-weight: 700;
+      color: #666;
+      font-weight: 600;
       vertical-align: top;
       padding-top: 3px;
     }
@@ -35,6 +35,7 @@
     line-height: 1.28;
   }
 
+  /* ===== FLEXBOX FULL-PAGE FRAME ===== */
   .page-frame {
     {{ border_css | safe }}
     padding: 8px !important;
@@ -49,8 +50,8 @@
     display: flex;
     justify-content: space-between;
     align-items: center;
-    background: #fef2f2;
-    border-left: 8px solid #dc2626;
+    background: {{ theme.accent_bg }};
+    border-left: 8px solid {{ theme.primary }};
     border-radius: 9px;
     padding: 5px 11px;
     margin-bottom: 5px;
@@ -60,72 +61,89 @@
   .title {
     font-size: {{ theme.title_size }}pt;
     font-weight: 800;
-    color: #b91c1c;
+    color: {{ theme.primary }};
     line-height: 1.1;
   }
   .subtitle {
     font-size: {{ layout.font_size - 3 }}pt;
-    color: #7f1d1d;
+    color: #555;
     margin-top: 1px;
     white-space: nowrap;
   }
   .badge {
     flex-shrink: 0;
-    background: #dc2626;
+    background: {{ theme.primary }};
     color: #fff;
     padding: 3px 10px;
     border-radius: 16px;
     font-size: {{ layout.font_size - 3 }}pt;
-    font-weight: 800;
+    font-weight: 700;
     white-space: nowrap;
-    letter-spacing: 0.5px;
+  }
+
+  .student-info {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: flex-end;
+    gap: 12px;
+    margin: 3px 0 5px 0;
+    font-size: {{ layout.font_size - 2 }}pt;
+    white-space: nowrap;
+  }
+  .student-info .field {
+    border-bottom: 1.5px dotted #888;
+    padding-bottom: 1px;
+    color: #444;
+    white-space: nowrap;
+  }
+  .student-info .name-field  { flex: 1.6; }
+  .student-info .date-field  { flex: 1.1; }
+  .student-info .score-field { flex: 0 0 auto; border-bottom: none; }
+  .score-line {
+    display: inline-block;
+    min-width: 46px;
+    border-bottom: 1.5px dotted #888;
+    margin: 0 2px;
   }
 
   .directions {
     flex: 0 0 auto;
-    background: #fef2f2;
-    border-left: 4.5px solid #dc2626;
+    background: {{ theme.accent_bg }};
+    border-left: 4.5px solid {{ theme.primary }};
     padding: 4px 9px;
     border-radius: 4px;
     margin-bottom: 6px;
     font-size: {{ layout.font_size - 2 }}pt;
-    color: #7f1d1d;
   }
-  .directions strong { color: #b91c1c; }
-  .directions .red-note { color: #dc2626; font-weight: 700; }
+  .directions strong { color: {{ theme.primary }}; }
 
+  /* ===== FLEXBOX COLUMNS fill remaining height ===== */
   .problems-wrap {
     flex: 1 1 auto;
     display: flex;
     flex-direction: row;
     gap: 8px;
     min-height: 0;
-    width: 100%;
-    max-width: 100%;
   }
   .problem-col {
     flex: 1 1 0;
-    width: 0;
     min-width: 0;
     display: flex;
     flex-direction: column;
     justify-content: space-between;
-    padding: 0 4px;
-    box-sizing: border-box;
-    overflow: visible;
+    padding: 0 5px;
   }
   .problem-col:first-child { padding-left: 0; }
   .problem-col:last-child  { padding-right: 0; }
-  .problem-col + .problem-col { border-left: 1px dashed #fca5a5; }
+  .problem-col + .problem-col { border-left: 1px dashed #d6d6d6; }
 
+  /* ★ FIX #1: กัน flex บีบ .problem ลง → content ไม่ทับ */
   .problem {
     width: 100%;
-    max-width: 100%;
-    min-width: 0;
     flex-shrink: 0;
-    padding-bottom: 2px;
   }
 
+  /* ===== Circled numbers ===== */
   .q-row {
     position: relative;
     padding-left: 2.65em;
@@ -140,9 +158,9 @@
     line-height: 1.68em;
     text-align: center;
     border-radius: 50%;
-    background: #fee2e2;
-    border: 2.2px solid #dc2626;
-    color: #b91c1c;
+    background: {{ theme.accent_bg }};
+    border: 2.2px solid {{ theme.primary }};
+    color: {{ theme.primary }};
     font-weight: 800;
     font-size: 0.92em;
     box-sizing: border-box;
@@ -170,63 +188,29 @@
   }
   .answer-row { margin: 3px 0 1px 4px; }
 
-  .answer-box.ak, .answer-box-inline.ak {
-    background: #fee2e2;
-    border: 2.5px solid #dc2626;
-    color: #b91c1c;
-    font-weight: 800;
-    text-align: center;
-    line-height: 1.15em;
-    font-size: 0.95em;
-    padding: 0 4px;
-  }
-
   .pattern-row {
     display: flex;
     align-items: center;
-    gap: 3px;
+    gap: 4px;
     flex-wrap: nowrap;
     margin: 2px 0 1px 0;
   }
-  .pattern-row .img-wrap,
-  .pattern-row .pattern-blank {
-    width: {{ (layout.img_size * 0.82) | int }}px;
-    height: {{ (layout.img_size * 0.82) | int }}px;
-  }
   .pattern-blank {
+    width: {{ layout.img_size }}px;
+    height: {{ layout.img_size }}px;
     border: 2px solid #334155;
     border-radius: 4px;
     background: #fff;
     flex-shrink: 0;
   }
 
-  .visual-html {
-    margin: 2px 0 1px 0;
-    width: 100%;
-    max-width: 100%;
-    min-width: 0;
-  }
-  .visual-html svg {
-    width: 100%;
-    max-width: 100%;
-    height: auto;
-    display: block;
-    margin: 0 auto;
-  }
+  .visual-html { margin: 2px 0 1px 0; }
 
-  .tf-wrap {
-    display: block;
-    width: 100%;
-    max-width: {{ (layout.img_size * 3.2) | int }}px;
-    margin: 2px auto 0 auto;
-    text-align: center;
-  }
-  .tf-wrap svg {
-    width: 100%;
-    max-width: 100%;
+  /* ★ FIX #2: !important บังคับให้ SVG (เช่น number line 480px) หดพอดีคอลัมน์ */
+  .visual-html svg {
+    max-width: 100% !important;
     height: auto;
     display: block;
-    margin: 0 auto;
   }
 
   .img-grid {
@@ -234,16 +218,13 @@
     flex-wrap: wrap;
     gap: 2px;
     align-items: center;
-    justify-content: center;
-    max-width: 100%;
-    margin: 0 auto;
+    max-width: {{ layout.img_size * 5 + 12 }}px;
   }
   .group-grid {
     display: flex;
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
     justify-content: center;
     gap: 2px;
-    max-width: 100%;
   }
   .img-wrap {
     position: relative;
@@ -269,19 +250,16 @@
   .math-row {
     display: flex;
     align-items: flex-end;
-    justify-content: center;
     gap: 3px;
     margin-top: 2px;
-    width: 100%;
-    max-width: 100%;
+    flex-wrap: nowrap;
   }
   .math-col {
     display: flex;
     flex-direction: column;
     align-items: center;
     justify-content: flex-end;
-    flex: 1 1 0;
-    min-width: 0;
+    flex: 0 0 auto;
   }
   .math-num {
     font-weight: 800;
@@ -293,11 +271,7 @@
     font-weight: 800;
     font-size: {{ layout.font_size + 2 }}pt;
     padding-bottom: {{ layout.img_size * 0.18 }}px;
-    flex: 0 0 auto;
-  }
-  .math-row > .answer-box {
-    flex: 0 0 auto;
-    align-self: flex-end;
+    flex-shrink: 0;
   }
 
   .sub-eq {
@@ -309,8 +283,7 @@
     display: flex;
     flex-wrap: wrap;
     gap: 2px;
-    justify-content: center;
-    max-width: 100%;
+    max-width: {{ layout.img_size * 5 + 12 }}px;
   }
 
   .compare-row {
@@ -318,17 +291,15 @@
     align-items: stretch;
     gap: 4px;
     margin-top: 2px;
-    width: 100%;
-    max-width: 100%;
   }
   .compare-box {
-    flex: 1 1 0;
-    min-width: 0;
+    flex: 1;
     border: 1.5px solid #94a3b8;
     border-radius: 7px;
     padding: 3px 4px;
     text-align: center;
     background: #fff;
+    min-width: 0;
   }
   .compare-num {
     font-weight: 800;
@@ -340,18 +311,20 @@
   .compare-box .img-grid {
     margin: 0 auto;
     justify-content: center;
-    max-width: 100%;
+    max-width: {{ layout.img_size * 5 + 10 }}px;
   }
   .compare-blank {
-    flex: 0 0 32px;
+    flex: 0 0 34px;
     align-self: center;
-    height: 28px;
+    height: 30px;
     border: 2.5px solid #334155;
     border-radius: 5px;
     background: #fff;
   }
 
   .work-space { height: {{ layout.work_space }}px; }
+  .tf-wrap { display: inline-block; }
+  .tf-wrap svg { max-height: {{ layout.img_size * 2.2 }}px; height: auto; display: block; }
 </style>
 </head>
 <body>
@@ -361,15 +334,25 @@
     <div class="header-left">
       <div class="title">{{ meta.title }}</div>
       {% if meta.subtitle %}
-      <div class="subtitle">{{ meta.subtitle }} · ANSWER KEY</div>
+      <div class="subtitle">{{ meta.subtitle }}</div>
       {% endif %}
     </div>
-    <div class="badge">ANSWER KEY</div>
+    <div class="badge">{{ meta.badge }}</div>
   </div>
 
-  <div class="directions">
-    <strong>Teacher Copy:</strong> Answers are shown in <span class="red-note">red</span>. Use this key to check student work.
+  {% if meta.show_student_info %}
+  <div class="student-info">
+    <div class="field name-field">Name: &nbsp;</div>
+    <div class="field date-field">Date: &nbsp;</div>
+    <div class="field score-field">Score: <span class="score-line">&nbsp;</span> / {{ problems|length }}</div>
   </div>
+  {% endif %}
+
+  {% if meta.directions %}
+  <div class="directions">
+    <strong>Directions:</strong> {{ meta.directions }}
+  </div>
+  {% endif %}
 
   <div class="problems-wrap">
     {% for col in problem_columns %}
@@ -379,19 +362,21 @@
         <div class="q-row">
           <span class="num">{{ p.number }}</span>
           <div class="q-body">
-            {% if p.question_ak %}<span class="q-text">{{ p.question_ak | safe }}</span>{% endif %}
+            {% if p.question %}<span class="q-text">{{ p.question | blank_to_box | safe }}</span>{% endif %}
             {% if p.decorative_img and layout.show_visual %}
             <img src="{{ p.decorative_img }}" alt="" style="height:{{ layout.img_size }}px;vertical-align:middle;margin-left:6px;" />
             {% endif %}
           </div>
         </div>
 
-        {% if layout.show_visual and p.visual_html_ak %}
-        <div class="visual-html">{{ p.visual_html_ak | safe }}</div>
-        {% elif layout.show_visual and p.visual_html %}
+        {% if layout.show_visual and p.visual_html %}
         <div class="visual-html">{{ p.visual_html | safe }}</div>
         {% elif layout.show_visual and p.svg %}
         <div class="visual-html">{{ p.svg | safe }}</div>
+        {% endif %}
+
+        {% if layout.work_space > 0 and not p.visual_html and not p.svg %}
+        <div class="work-space"></div>
         {% endif %}
       </div>
       {% endfor %}
