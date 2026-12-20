@@ -38,9 +38,10 @@
   .page-frame {
     {{ border_css | safe }}
     padding: 8px !important;
-    min-height: 10.34in;
+    min-height: 10.3in;
     display: flex;
     flex-direction: column;
+    box-sizing: border-box;
   }
 
   .header {
@@ -93,31 +94,30 @@
   .directions strong { color: #b91c1c; }
   .directions .red-note { color: #dc2626; font-weight: 700; }
 
-  .problem-table {
+  .problems-wrap {
     flex: 1 1 auto;
-    width: 100%;
-    height: 100%;
-    border-collapse: collapse;
-    table-layout: fixed;
+    display: flex;
+    flex-direction: row;
+    gap: 8px;
+    min-height: 0;
   }
-  .problem-table tr { height: 100%; }
   .problem-col {
-    vertical-align: top;
-    padding: 0 6px;
-    height: 100%;
+    flex: 1 1 0;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    padding: 0 5px;
   }
   .problem-col:first-child { padding-left: 0; }
   .problem-col:last-child  { padding-right: 0; }
   .problem-col + .problem-col { border-left: 1px dashed #fca5a5; }
 
-  .col-inner {
-    display: flex;
-    flex-direction: column;
-    justify-content: space-between;
-    min-height: 100%;
+  /* ★ FIX #1 */
+  .problem {
+    width: 100%;
+    flex-shrink: 0;
   }
-
-  .problem { width: 100%; }
 
   .q-row {
     position: relative;
@@ -191,11 +191,14 @@
   }
 
   .visual-html { margin: 2px 0 1px 0; }
+
+  /* ★ FIX #2 */
   .visual-html svg {
-    max-width: 100%;
+    max-width: 100% !important;
     height: auto;
     display: block;
   }
+
   .img-grid {
     display: flex;
     flex-wrap: wrap;
@@ -307,7 +310,7 @@
 
   .work-space { height: {{ layout.work_space }}px; }
   .tf-wrap { display: inline-block; }
-  .tf-wrap svg { max-height: {{ layout.img_size * 1.5 }}px; height: auto; display: block; }
+  .tf-wrap svg { max-height: {{ layout.img_size * 2.2 }}px; height: auto; display: block; }
 </style>
 </head>
 <body>
@@ -327,37 +330,33 @@
     <strong>Teacher Copy:</strong> Answers are shown in <span class="red-note">red</span>. Use this key to check student work.
   </div>
 
-  <table class="problem-table">
-    <tr>
-      {% for col in problem_columns %}
-      <td class="problem-col" style="width: {{ (100 / problem_columns|length)|round(2) }}%;">
-        <div class="col-inner">
-          {% for p in col %}
-          <div class="problem">
-            <div class="q-row">
-              <span class="num">{{ p.number }}</span>
-              <div class="q-body">
-                {% if p.question_ak %}<span class="q-text">{{ p.question_ak | safe }}</span>{% endif %}
-                {% if p.decorative_img and layout.show_visual %}
-                <img src="{{ p.decorative_img }}" alt="" style="height:{{ layout.img_size }}px;vertical-align:middle;margin-left:6px;" />
-                {% endif %}
-              </div>
-            </div>
-
-            {% if layout.show_visual and p.visual_html_ak %}
-            <div class="visual-html">{{ p.visual_html_ak | safe }}</div>
-            {% elif layout.show_visual and p.visual_html %}
-            <div class="visual-html">{{ p.visual_html | safe }}</div>
-            {% elif layout.show_visual and p.svg %}
-            <div class="visual-html">{{ p.svg | safe }}</div>
+  <div class="problems-wrap">
+    {% for col in problem_columns %}
+    <div class="problem-col">
+      {% for p in col %}
+      <div class="problem">
+        <div class="q-row">
+          <span class="num">{{ p.number }}</span>
+          <div class="q-body">
+            {% if p.question_ak %}<span class="q-text">{{ p.question_ak | safe }}</span>{% endif %}
+            {% if p.decorative_img and layout.show_visual %}
+            <img src="{{ p.decorative_img }}" alt="" style="height:{{ layout.img_size }}px;vertical-align:middle;margin-left:6px;" />
             {% endif %}
           </div>
-          {% endfor %}
         </div>
-      </td>
+
+        {% if layout.show_visual and p.visual_html_ak %}
+        <div class="visual-html">{{ p.visual_html_ak | safe }}</div>
+        {% elif layout.show_visual and p.visual_html %}
+        <div class="visual-html">{{ p.visual_html | safe }}</div>
+        {% elif layout.show_visual and p.svg %}
+        <div class="visual-html">{{ p.svg | safe }}</div>
+        {% endif %}
+      </div>
       {% endfor %}
-    </tr>
-  </table>
+    </div>
+    {% endfor %}
+  </div>
 
 </div>
 </body>
