@@ -3,8 +3,6 @@
 <head>
 <meta charset="UTF-8">
 <style>
-  @import url('https://fonts.googleapis.com/css2?family=Comic+Neue:wght@400;700&family=Fredoka:wght@500;600;700&family=Nunito:wght@400;600;700;800&family=Poppins:wght@400;600;700&family=Quicksand:wght@500;600;700&family=Patrick+Hand&family=Schoolbell&family=Baloo+2:wght@500;700&display=swap');
-
   @page {
     size: 8.5in 11in;
     margin: 0.22in 0.22in 0.42in 0.22in;
@@ -29,12 +27,13 @@
   * { box-sizing: border-box; }
   html, body {
     margin: 0; padding: 0;
-    font-family: "{{ theme.font_family }}", "Nunito", Arial, sans-serif;
+    font-family: {{ theme.font_family }}, Arial, sans-serif;
     color: {{ theme.text }};
     font-size: {{ layout.font_size }}pt;
     line-height: 1.28;
   }
 
+  /* ===== FLEXBOX FULL-PAGE FRAME ===== */
   .page-frame {
     {{ border_css | safe }}
     padding: 8px !important;
@@ -94,6 +93,7 @@
   .directions strong { color: #b91c1c; }
   .directions .red-note { color: #dc2626; font-weight: 700; }
 
+  /* ===== FLEXBOX COLUMNS fill remaining height ===== */
   .problems-wrap {
     flex: 1 1 auto;
     display: flex;
@@ -115,6 +115,7 @@
 
   .problem { width: 100%; }
 
+  /* ===== Circled numbers (red) ===== */
   .q-row {
     position: relative;
     padding-left: 2.65em;
@@ -159,6 +160,7 @@
   }
   .answer-row { margin: 3px 0 1px 4px; }
 
+  /* ===== Answer key filled style (red) ===== */
   .answer-box.ak, .answer-box-inline.ak {
     background: #fee2e2;
     border: 2.5px solid #dc2626;
@@ -345,6 +347,10 @@
         <div class="visual-html">{{ p.visual_html | safe }}</div>
         {% elif layout.show_visual and p.svg %}
         <div class="visual-html">{{ p.svg | safe }}</div>
+        {% endif %}
+
+        {% if layout.work_space > 0 and not p.visual_html_ak and not p.visual_html and not p.svg %}
+        <div class="work-space"></div>
         {% endif %}
       </div>
       {% endfor %}
