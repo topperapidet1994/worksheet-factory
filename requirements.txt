@@ -1,0 +1,7 @@
+streamlit
+jinja2
+weasyprint
+matplotlib
+pillow
+numpy
+pydantic
