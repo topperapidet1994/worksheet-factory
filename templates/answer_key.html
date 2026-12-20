@@ -19,8 +19,8 @@
     @bottom-right {
       content: "Page {{ meta.page_num }} of {{ meta.total_pages }}";
       font-size: 8pt;
-      color: #666;
-      font-weight: 600;
+      color: #b91c1c;
+      font-weight: 700;
       vertical-align: top;
       padding-top: 3px;
     }
@@ -35,14 +35,12 @@
     line-height: 1.28;
   }
 
-  /* ===== FLEXBOX FULL-PAGE FRAME ===== */
   .page-frame {
     {{ border_css | safe }}
     padding: 8px !important;
-    min-height: 10.3in;
+    min-height: 10.34in;
     display: flex;
     flex-direction: column;
-    box-sizing: border-box;
   }
 
   .header {
@@ -50,8 +48,8 @@
     display: flex;
     justify-content: space-between;
     align-items: center;
-    background: {{ theme.accent_bg }};
-    border-left: 8px solid {{ theme.primary }};
+    background: #fef2f2;
+    border-left: 8px solid #dc2626;
     border-radius: 9px;
     padding: 5px 11px;
     margin-bottom: 5px;
@@ -61,89 +59,66 @@
   .title {
     font-size: {{ theme.title_size }}pt;
     font-weight: 800;
-    color: {{ theme.primary }};
+    color: #b91c1c;
     line-height: 1.1;
   }
   .subtitle {
     font-size: {{ layout.font_size - 3 }}pt;
-    color: #555;
+    color: #7f1d1d;
     margin-top: 1px;
     white-space: nowrap;
   }
   .badge {
     flex-shrink: 0;
-    background: {{ theme.primary }};
+    background: #dc2626;
     color: #fff;
     padding: 3px 10px;
     border-radius: 16px;
     font-size: {{ layout.font_size - 3 }}pt;
-    font-weight: 700;
+    font-weight: 800;
     white-space: nowrap;
-  }
-
-  .student-info {
-    flex: 0 0 auto;
-    display: flex;
-    align-items: flex-end;
-    gap: 12px;
-    margin: 3px 0 5px 0;
-    font-size: {{ layout.font_size - 2 }}pt;
-    white-space: nowrap;
-  }
-  .student-info .field {
-    border-bottom: 1.5px dotted #888;
-    padding-bottom: 1px;
-    color: #444;
-    white-space: nowrap;
-  }
-  .student-info .name-field  { flex: 1.6; }
-  .student-info .date-field  { flex: 1.1; }
-  .student-info .score-field { flex: 0 0 auto; border-bottom: none; }
-  .score-line {
-    display: inline-block;
-    min-width: 46px;
-    border-bottom: 1.5px dotted #888;
-    margin: 0 2px;
+    letter-spacing: 0.5px;
   }
 
   .directions {
     flex: 0 0 auto;
-    background: {{ theme.accent_bg }};
-    border-left: 4.5px solid {{ theme.primary }};
+    background: #fef2f2;
+    border-left: 4.5px solid #dc2626;
     padding: 4px 9px;
     border-radius: 4px;
     margin-bottom: 6px;
     font-size: {{ layout.font_size - 2 }}pt;
+    color: #7f1d1d;
   }
-  .directions strong { color: {{ theme.primary }}; }
+  .directions strong { color: #b91c1c; }
+  .directions .red-note { color: #dc2626; font-weight: 700; }
 
-  /* ===== FLEXBOX COLUMNS fill remaining height ===== */
-  .problems-wrap {
+  .problem-table {
     flex: 1 1 auto;
-    display: flex;
-    flex-direction: row;
-    gap: 8px;
-    min-height: 0;
+    width: 100%;
+    height: 100%;
+    border-collapse: collapse;
+    table-layout: fixed;
   }
+  .problem-table tr { height: 100%; }
   .problem-col {
-    flex: 1 1 0;
-    min-width: 0;
-    display: flex;
-    flex-direction: column;
-    justify-content: space-between;
-    padding: 0 5px;
+    vertical-align: top;
+    padding: 0 6px;
+    height: 100%;
   }
   .problem-col:first-child { padding-left: 0; }
   .problem-col:last-child  { padding-right: 0; }
-  .problem-col + .problem-col { border-left: 1px dashed #d6d6d6; }
+  .problem-col + .problem-col { border-left: 1px dashed #fca5a5; }
 
-  /* ★ FIX #1: กัน flex บีบ .problem ลง → content ไม่ทับ */
-  .problem {
-    width: 100%;
-    flex-shrink: 0;
+  .col-inner {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    min-height: 100%;
   }
 
-  /* ===== Circled numbers ===== */
+  .problem { width: 100%; }
+
   .q-row {
     position: relative;
     padding-left: 2.65em;
@@ -158,9 +133,9 @@
     line-height: 1.68em;
     text-align: center;
     border-radius: 50%;
-    background: {{ theme.accent_bg }};
-    border: 2.2px solid {{ theme.primary }};
-    color: {{ theme.primary }};
+    background: #fee2e2;
+    border: 2.2px solid #dc2626;
+    color: #b91c1c;
     font-weight: 800;
     font-size: 0.92em;
     box-sizing: border-box;
@@ -188,6 +163,17 @@
   }
   .answer-row { margin: 3px 0 1px 4px; }
 
+  .answer-box.ak, .answer-box-inline.ak {
+    background: #fee2e2;
+    border: 2.5px solid #dc2626;
+    color: #b91c1c;
+    font-weight: 800;
+    text-align: center;
+    line-height: 1.15em;
+    font-size: 0.95em;
+    padding: 0 4px;
+  }
+
   .pattern-row {
     display: flex;
     align-items: center;
@@ -205,14 +191,11 @@
   }
 
   .visual-html { margin: 2px 0 1px 0; }
-
-  /* ★ FIX #2: !important บังคับให้ SVG (เช่น number line 480px) หดพอดีคอลัมน์ */
   .visual-html svg {
-    max-width: 100% !important;
+    max-width: 100%;
     height: auto;
     display: block;
   }
-
   .img-grid {
     display: flex;
     flex-wrap: wrap;
@@ -324,7 +307,7 @@
 
   .work-space { height: {{ layout.work_space }}px; }
   .tf-wrap { display: inline-block; }
-  .tf-wrap svg { max-height: {{ layout.img_size * 2.2 }}px; height: auto; display: block; }
+  .tf-wrap svg { max-height: {{ layout.img_size * 1.5 }}px; height: auto; display: block; }
 </style>
 </head>
 <body>
@@ -334,55 +317,47 @@
     <div class="header-left">
       <div class="title">{{ meta.title }}</div>
       {% if meta.subtitle %}
-      <div class="subtitle">{{ meta.subtitle }}</div>
+      <div class="subtitle">{{ meta.subtitle }} · ANSWER KEY</div>
       {% endif %}
     </div>
-    <div class="badge">{{ meta.badge }}</div>
+    <div class="badge">ANSWER KEY</div>
   </div>
 
-  {% if meta.show_student_info %}
-  <div class="student-info">
-    <div class="field name-field">Name: &nbsp;</div>
-    <div class="field date-field">Date: &nbsp;</div>
-    <div class="field score-field">Score: <span class="score-line">&nbsp;</span> / {{ problems|length }}</div>
-  </div>
-  {% endif %}
-
-  {% if meta.directions %}
   <div class="directions">
-    <strong>Directions:</strong> {{ meta.directions }}
+    <strong>Teacher Copy:</strong> Answers are shown in <span class="red-note">red</span>. Use this key to check student work.
   </div>
-  {% endif %}
 
-  <div class="problems-wrap">
-    {% for col in problem_columns %}
-    <div class="problem-col">
-      {% for p in col %}
-      <div class="problem">
-        <div class="q-row">
-          <span class="num">{{ p.number }}</span>
-          <div class="q-body">
-            {% if p.question %}<span class="q-text">{{ p.question | blank_to_box | safe }}</span>{% endif %}
-            {% if p.decorative_img and layout.show_visual %}
-            <img src="{{ p.decorative_img }}" alt="" style="height:{{ layout.img_size }}px;vertical-align:middle;margin-left:6px;" />
+  <table class="problem-table">
+    <tr>
+      {% for col in problem_columns %}
+      <td class="problem-col" style="width: {{ (100 / problem_columns|length)|round(2) }}%;">
+        <div class="col-inner">
+          {% for p in col %}
+          <div class="problem">
+            <div class="q-row">
+              <span class="num">{{ p.number }}</span>
+              <div class="q-body">
+                {% if p.question_ak %}<span class="q-text">{{ p.question_ak | safe }}</span>{% endif %}
+                {% if p.decorative_img and layout.show_visual %}
+                <img src="{{ p.decorative_img }}" alt="" style="height:{{ layout.img_size }}px;vertical-align:middle;margin-left:6px;" />
+                {% endif %}
+              </div>
+            </div>
+
+            {% if layout.show_visual and p.visual_html_ak %}
+            <div class="visual-html">{{ p.visual_html_ak | safe }}</div>
+            {% elif layout.show_visual and p.visual_html %}
+            <div class="visual-html">{{ p.visual_html | safe }}</div>
+            {% elif layout.show_visual and p.svg %}
+            <div class="visual-html">{{ p.svg | safe }}</div>
             {% endif %}
           </div>
+          {% endfor %}
         </div>
-
-        {% if layout.show_visual and p.visual_html %}
-        <div class="visual-html">{{ p.visual_html | safe }}</div>
-        {% elif layout.show_visual and p.svg %}
-        <div class="visual-html">{{ p.svg | safe }}</div>
-        {% endif %}
-
-        {% if layout.work_space > 0 and not p.visual_html and not p.svg %}
-        <div class="work-space"></div>
-        {% endif %}
-      </div>
+      </td>
       {% endfor %}
-    </div>
-    {% endfor %}
-  </div>
+    </tr>
+  </table>
 
 </div>
 </body>
