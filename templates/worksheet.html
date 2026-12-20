@@ -35,7 +35,6 @@
     line-height: 1.28;
   }
 
-  /* ===== FLEXBOX FULL-PAGE FRAME ===== */
   .page-frame {
     {{ border_css | safe }}
     padding: 8px !important;
@@ -117,7 +116,6 @@
   }
   .directions strong { color: {{ theme.primary }}; }
 
-  /* ===== FLEXBOX COLUMNS fill remaining height ===== */
   .problems-wrap {
     flex: 1 1 auto;
     display: flex;
@@ -137,13 +135,12 @@
   .problem-col:last-child  { padding-right: 0; }
   .problem-col + .problem-col { border-left: 1px dashed #d6d6d6; }
 
-  /* ★ FIX #1: กัน flex บีบ .problem → content ไม่ทับ */
   .problem {
     width: 100%;
-    flex-shrink: 0;
+    overflow: hidden;
+    padding-bottom: 2px;
   }
 
-  /* ===== Circled numbers ===== */
   .q-row {
     position: relative;
     padding-left: 2.65em;
@@ -191,8 +188,8 @@
   .pattern-row {
     display: flex;
     align-items: center;
-    gap: 4px;
-    flex-wrap: nowrap;
+    gap: 3px;
+    flex-wrap: wrap;
     margin: 2px 0 1px 0;
   }
   .pattern-blank {
@@ -205,10 +202,8 @@
   }
 
   .visual-html { margin: 2px 0 1px 0; }
-
-  /* ★ FIX #2: !important บังคับให้ SVG (number line 480px) หดพอดีคอลัมน์ */
   .visual-html svg {
-    max-width: 100% !important;
+    max-width: 100%;
     height: auto;
     display: block;
   }
@@ -222,9 +217,10 @@
   }
   .group-grid {
     display: flex;
-    flex-wrap: nowrap;
+    flex-wrap: wrap;
     justify-content: center;
     gap: 2px;
+    max-width: {{ layout.img_size * 4 + 8 }}px;
   }
   .img-wrap {
     position: relative;
@@ -252,14 +248,15 @@
     align-items: flex-end;
     gap: 3px;
     margin-top: 2px;
-    flex-wrap: nowrap;
+    flex-wrap: wrap;
   }
   .math-col {
     display: flex;
     flex-direction: column;
     align-items: center;
     justify-content: flex-end;
-    flex: 0 0 auto;
+    flex: 0 1 auto;
+    min-width: 0;
   }
   .math-num {
     font-weight: 800;
@@ -293,13 +290,14 @@
     margin-top: 2px;
   }
   .compare-box {
-    flex: 1;
+    flex: 1 1 0;
     border: 1.5px solid #94a3b8;
     border-radius: 7px;
     padding: 3px 4px;
     text-align: center;
     background: #fff;
     min-width: 0;
+    overflow: hidden;
   }
   .compare-num {
     font-weight: 800;
@@ -314,10 +312,10 @@
     max-width: {{ layout.img_size * 5 + 10 }}px;
   }
   .compare-blank {
-    flex: 0 0 34px;
+    flex: 0 0 28px;
     align-self: center;
-    height: 30px;
-    border: 2.5px solid #334155;
+    height: 28px;
+    border: 2px solid #334155;
     border-radius: 5px;
     background: #fff;
   }
