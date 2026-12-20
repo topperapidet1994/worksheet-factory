@@ -101,42 +101,50 @@
     margin-bottom: {{ layout.row_gap }}px;
     padding-bottom: 2px;
   }
-  .q-row { display: flex; align-items: flex-start; gap: 4px; }
+  .q-row {
+    position: relative;
+    padding-left: 22px;
+    min-height: 1.3em;
+  }
   .num {
+    position: absolute;
+    left: 0;
+    top: 0;
     font-weight: 800;
     color: #b91c1c;
-    min-width: 20px;
-    flex-shrink: 0;
   }
-  .q-body { flex: 1; min-width: 0; }
+  .q-body { display: inline; }
   .q-text { font-weight: 700; }
 
-  /* Answer box — filled with red value */
   .answer-box, .answer-box-inline {
     display: inline-block;
     border: 2px solid #334155;
     border-radius: 5px;
     background: #fff;
-    vertical-align: middle;
+    vertical-align: -0.2em;
     margin: 0 4px;
   }
-  .answer-box-inline { min-width: 46px; height: 22px; }
-  .answer-box { min-width: 58px; height: 28px; }
+  .answer-box-inline {
+    min-width: 2.8em;
+    height: 1.25em;
+    line-height: 1.15em;
+  }
+  .answer-box {
+    min-width: 3.2em;
+    height: 1.55em;
+  }
   .answer-row { margin: 4px 0 2px 4px; }
 
-  /* Answer key filled style (red) */
   .answer-box.ak, .answer-box-inline.ak {
     background: #fee2e2;
     border: 2.5px solid #dc2626;
     color: #b91c1c;
     font-weight: 800;
     text-align: center;
-    line-height: 1;
-    font-size: {{ layout.font_size - 1 }}pt;
+    line-height: 1.15em;
+    font-size: 0.95em;
     padding: 0 4px;
   }
-  .answer-box-inline.ak { line-height: 18px; }
-  .answer-box.ak { line-height: 24px; }
 
   .pattern-row {
     display: flex;
