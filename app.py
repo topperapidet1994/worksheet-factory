@@ -1,10 +1,8 @@
 """
-app.py — Worksheet Factory v9 (Full)
-- max_pages (1-100) — auto-fit within max page cap
-- Native CSS page numbers (Page X of Y) + running header on page 2+
-- PDF metadata (title, author, subject)
-- Custom footer / store branding
-- Preview grid for multi-page
+app.py — Worksheet Factory v10 (Full)
+- Default: n_problems=20, max_pages=3 (multi-page ready)
+- "Force 1-page fit" checkbox for single-page mode
+- Clear warnings if page count mismatch
 """
 import io
 import json
@@ -177,23 +175,15 @@ def cached_data_uri(url: str):
 
 
 # ============================================================
-# Auto-fit engine (works with max_pages cap)
+# Auto-fit engine
 # ============================================================
 def render_multipage(topic, style, n, grade, theme, layout_base, border_css,
                      base_meta, image_pool, seed, max_pages):
-    """
-    Render worksheet + answer key, auto-fitting so total pages ≤ max_pages.
-    - Natural page count at scale 1.0
-    - If > max_pages: shrink (min scale 0.35)
-    - If == 1 page (max_pages == 1) and scale can grow: grow up to 1.45
-    Returns: (worksheet_pdf, answer_pdf, layout_used, scale_used, page_count)
-    """
     problems = generators.generate(
         topic=topic, style=style, n=n, grade=grade, seed=seed, image_pool=image_pool
     )
     problems_dicts = [p.__dict__ for p in problems]
 
-    # Workspace for text-only problems (fill page naturally)
     has_visual = any(p.visual_html or p.svg for p in problems)
     base_ws = 0
     if not has_visual:
@@ -236,7 +226,6 @@ def render_multipage(topic, style, n, grade, theme, layout_base, border_css,
     pages0 = pdf_page_count(pdf0)
 
     if pages0 > max_pages:
-        # SHRINK
         lo, hi = 0.35, 1.0
         best = None
         for _ in range(6):
@@ -253,7 +242,6 @@ def render_multipage(topic, style, n, grade, theme, layout_base, border_css,
         else:
             pdf, ctx, scale_used = best
     elif max_pages == 1 and pages0 == 1:
-        # GROW to fill 1 page
         lo, hi = 1.0, force_max_scale
         best = (pdf0, ctx0, 1.0)
         if force_max_scale > 1.0:
@@ -271,7 +259,6 @@ def render_multipage(topic, style, n, grade, theme, layout_base, border_css,
 
     ws_pages = pdf_page_count(pdf)
 
-    # Answer key — try to fit within max_pages (usually fits in 1)
     def _render_ak(scale):
         layout = dict(layout_base)
         layout["font_size"] = round(layout_base["font_size"] * scale, 2)
@@ -316,7 +303,7 @@ if "grade" not in st.session_state:
     st.session_state.grade = "2"
 
 # Row 1: Grade, Topic, Style, Theme, Layout, Problems, Max Pages
-r1c1, r1c2, r1c3, r1c4, r1c5, r1c6, r1c7 = st.columns([1.0, 1.7, 1.5, 1.1, 1.1, 0.9, 0.9])
+r1c1, r1c2, r1c3, r1c4, r1c5, r1c6, r1c7 = st.columns([1.0, 1.7, 1.5, 1.1, 1.1, 0.9, 1.0])
 
 with r1c1:
     grade = st.selectbox("🎓 Grade", grades, key="grade")
@@ -342,35 +329,54 @@ with r1c5:
     layout_name = st.selectbox("📐 Layout", list(LAYOUTS.keys()), key="layout")
 
 with r1c6:
-    n_problems = st.number_input("🔢 Problems", min_value=5, max_value=500, value=10, step=1, key="n_problems")
+    n_problems = st.number_input(
+        "🔢 Problems",
+        min_value=5, max_value=500, value=20, step=1,
+        key="n_problems",
+        help="Increase to spread across more pages",
+    )
 
 with r1c7:
-    max_pages = st.number_input("📄 Max Pages", min_value=1, max_value=100, value=1, step=1, key="max_pages")
+    max_pages = st.number_input(
+        "📄 Max Pages (cap)",
+        min_value=1, max_value=100, value=3, step=1,
+        key="max_pages",
+        help="Auto-fit ≤ this. Higher number = more pages allowed.",
+    )
 
-# Row 2: Font, Border, Clipart
-r2c1, r2c2, r2c3 = st.columns([2, 2, 2])
+# Row 2: Font, Border, Clipart, Force 1-page
+r2c1, r2c2, r2c3, r2c4 = st.columns([2, 2, 1.8, 2])
+
 with r2c1:
     font_name = st.selectbox("🔤 Font", list(FONTS.keys()), key="font")
+
 with r2c2:
     border_name = st.selectbox("🖼️ Border", list(BORDERS.keys()), key="border")
-with r2c3:
-    use_clipart = st.checkbox("🖼️ Use Clipart in Problems", value=False, key="use_clipart")
 
-# Row 3: Branding (footer text + store name)
+with r2c3:
+    use_clipart = st.checkbox("🖼️ Use Clipart", value=False, key="use_clipart")
+
+with r2c4:
+    force_1_page = st.checkbox(
+        "📌 Force 1-page fit",
+        value=False,
+        key="force_1_page",
+        help="Ignore Max Pages and auto-fit to exactly 1 page",
+    )
+
+# Row 3: Branding
 r3c1, r3c2 = st.columns([2, 2])
 with r3c1:
     footer_text = st.text_input(
         "✏️ Footer Text (branding)",
         value="© Your Store · Personal & Classroom Use Only",
         key="footer_text",
-        help="Shows on every page — use for copyright, store name, or license",
     )
 with r3c2:
     store_name = st.text_input(
         "🏪 Store / Author Name (metadata)",
         value="Worksheet Factory",
         key="store_name",
-        help="Used in PDF metadata (Author field) and file naming",
     )
 
 if "variant" not in st.session_state:
@@ -503,7 +509,6 @@ theme["title_size"] = preset["title_size"]
 
 border_css = BORDERS[border_name].format(primary=theme["primary"], accent=theme["accent_bg"])
 
-# Seed
 seed_str = f"{grade}|{topic}|{style_name}|{st.session_state.variant}|{n_problems}"
 seed = int(hashlib.md5(seed_str.encode()).hexdigest()[:8], 16)
 
@@ -517,9 +522,11 @@ base_meta = {
 }
 
 # ============================================================
-# Generate
+# Effective max pages (Force 1-page overrides)
 # ============================================================
-with st.spinner(f"Generating worksheet (auto-fit ≤ {max_pages} page{'s' if max_pages > 1 else ''})…"):
+effective_max_pages = 1 if force_1_page else int(max_pages)
+
+with st.spinner(f"Generating worksheet (auto-fit ≤ {effective_max_pages} page{'s' if effective_max_pages > 1 else ''})…"):
     image_pool = selected_clipart_uris if (use_clipart and selected_clipart_uris) else None
     worksheet_pdf, answer_pdf, used_layout, scale_used, ws_pages = render_multipage(
         topic=topic,
@@ -532,10 +539,9 @@ with st.spinner(f"Generating worksheet (auto-fit ≤ {max_pages} page{'s' if max
         base_meta=base_meta,
         image_pool=image_pool,
         seed=seed,
-        max_pages=int(max_pages),
+        max_pages=effective_max_pages,
     )
 
-    # Add PDF metadata
     author_name = store_name.strip() or "Worksheet Factory"
     worksheet_pdf = add_pdf_metadata(
         worksheet_pdf,
@@ -553,7 +559,7 @@ with st.spinner(f"Generating worksheet (auto-fit ≤ {max_pages} page{'s' if max
 ak_pages = pdf_page_count(answer_pdf)
 
 # ============================================================
-# Summary
+# Summary + warnings
 # ============================================================
 if scale_used >= 0.999:
     fit_status = f"✅ scale {scale_used*100:.0f}%"
@@ -561,18 +567,28 @@ else:
     fit_status = f"⚙️ Auto-scaled to {scale_used*100:.0f}%"
 
 clipart_status = f"✅ {len(selected_clipart_uris)} imgs" if (use_clipart and selected_clipart_uris) else "—"
-
-pages_badge = f"**{ws_pages}** page{'s' if ws_pages > 1 else ''}"
-if ws_pages > int(max_pages):
-    pages_badge += " ⚠️"
+mode_label = "🔒 Single-page mode" if force_1_page else f"📚 Multi-page (cap {effective_max_pages})"
 
 st.info(
     f"**{topic}** · Style: **{style_name}** · Grade **{grade}** · **{int(n_problems)}** problems · "
-    f"{pages_badge} · {fit_status} · Font: **{font_name}** · Border: **{border_name}** · Clipart: {clipart_status}"
+    f"**{ws_pages}** page{'s' if ws_pages > 1 else ''} · {mode_label} · {fit_status} · "
+    f"Font: **{font_name}** · Border: **{border_name}** · Clipart: {clipart_status}"
 )
 
+# Warnings
+if ws_pages > effective_max_pages:
+    st.warning(
+        f"⚠️ Could not fit in {effective_max_pages} page(s) — got **{ws_pages}** pages. "
+        f"Reduce **Problems** or increase **Max Pages**."
+    )
+elif not force_1_page and ws_pages < effective_max_pages:
+    st.info(
+        f"ℹ️ Only **{ws_pages}** page(s) generated (cap = {effective_max_pages}). "
+        f"Increase **Problems** to spread across more pages."
+    )
+
 # ============================================================
-# Preview ALL pages (single or grid)
+# Preview ALL pages
 # ============================================================
 tab1, tab2 = st.tabs([
     f"👁️ Worksheet — {ws_pages} page{'s' if ws_pages > 1 else ''}",
@@ -584,7 +600,7 @@ with tab1:
         pngs = all_pages_png(worksheet_pdf, dpi=110)
         st.image(pngs[0], use_container_width=True)
     else:
-        dpi_preview = 80 if ws_pages > 6 else 90
+        dpi_preview = 75 if ws_pages > 9 else (85 if ws_pages > 4 else 95)
         pngs = all_pages_png(worksheet_pdf, dpi=dpi_preview)
         cols_per_row = 3
         for i in range(0, len(pngs), cols_per_row):
@@ -599,7 +615,7 @@ with tab2:
         pngs = all_pages_png(answer_pdf, dpi=110)
         st.image(pngs[0], use_container_width=True)
     else:
-        dpi_preview = 80 if ak_pages > 6 else 90
+        dpi_preview = 75 if ak_pages > 9 else (85 if ak_pages > 4 else 95)
         pngs = all_pages_png(answer_pdf, dpi=dpi_preview)
         cols_per_row = 3
         for i in range(0, len(pngs), cols_per_row):
@@ -622,7 +638,7 @@ base = f"{safe_topic}_{safe_style}_{safe_grade}_v{st.session_state.variant:02d}"
 col_d1, col_d2, col_d3 = st.columns(3)
 with col_d1:
     st.download_button(
-        "📄 Worksheet PDF",
+        f"📄 Worksheet PDF ({ws_pages}p)",
         data=worksheet_pdf,
         file_name=f"{base}_worksheet.pdf",
         mime="application/pdf",
@@ -630,7 +646,7 @@ with col_d1:
     )
 with col_d2:
     st.download_button(
-        "🔑 Answer Key PDF",
+        f"🔑 Answer Key ({ak_pages}p)",
         data=answer_pdf,
         file_name=f"{base}_answer_key.pdf",
         mime="application/pdf",
@@ -657,7 +673,7 @@ st.caption(
 
 st.markdown("---")
 st.caption(
-    "💡 **Multi-page:** set **Max Pages** up to 100 + increase **Problems**. "
-    "Content auto-fits (shrinks if needed, grows to fill 1 page when Max Pages = 1). "
-    "Page 2+ uses compact running header · Page numbers appear on every page."
+    "💡 **Multi-page:** set **Max Pages** 2–100 + increase **Problems** (e.g. 50). "
+    "**Force 1-page fit** = auto-fit to exactly 1 page regardless of Max Pages. "
+    "Page 2+ uses compact running header · Page numbers on every page."
 )
