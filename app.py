@@ -1,18 +1,19 @@
 """
-app.py — Worksheet Factory (v2)
-- Top controls (no sidebar)
-- Grade → Topic cascade (US Common Core)
-- Font dropdown + Border dropdown before preview
-- GitHub permanent image upload with categories
-- Toggle math visuals + decorative clipart
+app.py — Worksheet Factory v3
+- No footer below frame
+- Grade-adaptive typography & layout
+- Prominent title
+- Uploaded images integrated into counting/comparing/patterns/add/sub
 """
 import io
 import json
+import base64
 import hashlib
 import zipfile
 
 import streamlit as st
 import requests
+from PIL import Image
 from jinja2 import Environment, FileSystemLoader
 from weasyprint import HTML
 
@@ -23,12 +24,12 @@ except ImportError:
     import fitz as _pdfmod
 
 import generators
-from github_storage import GitHubStorage, url_to_data_uri
+from github_storage import GitHubStorage
 
 st.set_page_config(page_title="📝 Worksheet Factory", page_icon="📝", layout="wide")
 
 # ============================================================
-# Config tables
+# Config
 # ============================================================
 THEMES = {
     "Classic Blue":  {"primary": "#2c5aa0", "accent_bg": "#e8f0fb", "text": "#1a1a1a"},
@@ -64,35 +65,37 @@ BORDERS = {
     "Kids Frame": "border: 4px solid {primary}; border-radius: 12px; padding: 16px; background: {accent};",
 }
 
+# Grade-adaptive typography & spacing
+GRADE_PRESETS = {
+    "Pre-K": {"font_size": 17.0, "title_size": 28, "max_svg_height": 130, "img_size": 44, "columns": 1, "gap": 0,  "row_gap": 22, "work_space": 6, "ak_columns": 2},
+    "K":     {"font_size": 15.5, "title_size": 26, "max_svg_height": 115, "img_size": 38, "columns": 2, "gap": 20, "row_gap": 18, "work_space": 4, "ak_columns": 3},
+    "1":     {"font_size": 14.5, "title_size": 24, "max_svg_height": 100, "img_size": 32, "columns": 2, "gap": 22, "row_gap": 16, "work_space": 4, "ak_columns": 3},
+    "2":     {"font_size": 13.5, "title_size": 23, "max_svg_height": 90,  "img_size": 28, "columns": 2, "gap": 22, "row_gap": 15, "work_space": 2, "ak_columns": 3},
+    "3":     {"font_size": 12.5, "title_size": 22, "max_svg_height": 80,  "img_size": 26, "columns": 2, "gap": 22, "row_gap": 14, "work_space": 0, "ak_columns": 3},
+    "4":     {"font_size": 12.0, "title_size": 21, "max_svg_height": 75,  "img_size": 24, "columns": 3, "gap": 18, "row_gap": 12, "work_space": 0, "ak_columns": 4},
+    "5":     {"font_size": 11.5, "title_size": 20, "max_svg_height": 70,  "img_size": 22, "columns": 3, "gap": 18, "row_gap": 11, "work_space": 0, "ak_columns": 4},
+}
+
 LAYOUTS = {
-    "2 Columns (Recommended)": {
-        "columns": 2, "gap": 22, "row_gap": 16, "font_size": 12,
-        "work_space": 0, "show_visual": True, "visual_align": "left",
-        "max_svg_height": 90, "ak_columns": 3,
-    },
-    "3 Columns (Compact)": {
-        "columns": 3, "gap": 18, "row_gap": 12, "font_size": 11,
-        "work_space": 0, "show_visual": True, "visual_align": "left",
-        "max_svg_height": 75, "ak_columns": 4,
-    },
-    "1 Column (Spacious)": {
-        "columns": 1, "gap": 0, "row_gap": 26, "font_size": 13,
-        "work_space": 20, "show_visual": True, "visual_align": "center",
-        "max_svg_height": 120, "ak_columns": 2,
-    },
+    "Auto (by Grade)": {},
+    "2 Columns (Recommended)": {"columns": 2, "gap": 22, "row_gap": 15, "work_space": 0, "visual_align": "left"},
+    "3 Columns (Compact)": {"columns": 3, "gap": 18, "row_gap": 11, "work_space": 0, "visual_align": "left"},
+    "1 Column (Spacious)": {"columns": 1, "gap": 0, "row_gap": 24, "work_space": 18, "visual_align": "center"},
 }
 
 env = Environment(loader=FileSystemLoader("templates"))
 
+
 # ============================================================
-# GitHub credentials (from Streamlit secrets)
+# GitHub helpers
 # ============================================================
 def get_github_creds():
     try:
-        token = st.secrets.get("GITHUB_TOKEN", "")
-        repo = st.secrets.get("GITHUB_REPO", "")
-        branch = st.secrets.get("GITHUB_BRANCH", "main")
-        return token, repo, branch
+        return (
+            st.secrets.get("GITHUB_TOKEN", ""),
+            st.secrets.get("GITHUB_REPO", ""),
+            st.secrets.get("GITHUB_BRANCH", "main"),
+        )
     except Exception:
         return "", "", "main"
 
@@ -127,37 +130,49 @@ def pdf_page_count(pdf_bytes: bytes) -> int:
 
 @st.cache_data(show_spinner=False, ttl=300)
 def cached_categories(token: str, repo: str, branch: str):
-    s = GitHubStorage(token, repo, branch)
-    return s.list_categories()
+    return GitHubStorage(token, repo, branch).list_categories()
 
 
 @st.cache_data(show_spinner=False, ttl=300)
 def cached_images(token: str, repo: str, branch: str, category: str):
-    s = GitHubStorage(token, repo, branch)
-    return s.list_images(category)
+    return GitHubStorage(token, repo, branch).list_images(category)
 
 
 @st.cache_data(show_spinner=False, ttl=600)
 def cached_data_uri(url: str):
-    return url_to_data_uri(url)
+    """Download + resize clipart -> compact PNG data URI (keeps PDF small & crisp)"""
+    try:
+        r = requests.get(url, timeout=15)
+        if r.status_code != 200:
+            return None
+        if url.lower().endswith(".svg"):
+            b64 = base64.b64encode(r.content).decode("utf-8")
+            return f"data:image/svg+xml;base64,{b64}"
+        im = Image.open(io.BytesIO(r.content))
+        if im.mode in ("RGBA", "P"):
+            im = im.convert("RGBA")
+        im.thumbnail((180, 180), Image.LANCZOS)
+        buf = io.BytesIO()
+        im.save(buf, format="PNG", optimize=True)
+        b64 = base64.b64encode(buf.getvalue()).decode("utf-8")
+        return f"data:image/png;base64,{b64}"
+    except Exception:
+        return None
 
 
 # ============================================================
-# Header
+# UI Header
 # ============================================================
 st.title("📝 Worksheet Factory")
-st.caption("Generate US Common Core–aligned K–5 worksheets + answer keys. Built for TPT sellers.")
+st.caption("US Common Core–aligned K–5 worksheets + answer keys. Built for TPT sellers.")
 
-# ============================================================
-# Controls on top (no sidebar)
-# ============================================================
 st.markdown("##### ⚙️ Settings")
 
-# --- Grade & Topic (cascade) ---
+# ============================================================
+# Grade & Topic cascade
+# ============================================================
 grades = generators.get_grades()
-
-if "grade" not in st.session_state:
-    st.session_state.grade = "2"
+st.session_state.setdefault("grade", "2")
 
 
 def _on_grade_change():
@@ -170,13 +185,7 @@ def _on_grade_change():
 r1c1, r1c2, r1c3, r1c4, r1c5 = st.columns([1.1, 2.4, 1.6, 1.8, 1.2])
 
 with r1c1:
-    grade = st.selectbox(
-        "🎓 Grade",
-        grades,
-        index=grades.index(st.session_state.grade),
-        key="grade",
-        on_change=_on_grade_change,
-    )
+    grade = st.selectbox("🎓 Grade", grades, key="grade", on_change=_on_grade_change)
 
 topics_available = generators.get_topics(grade)
 if "topic" not in st.session_state or st.session_state.topic not in topics_available:
@@ -192,10 +201,12 @@ with r1c4:
     layout_name = st.selectbox("📐 Layout", list(LAYOUTS.keys()), key="layout")
 
 with r1c5:
-    n_problems = st.number_input("🔢 Problems", min_value=5, max_value=40, value=20, step=1, key="n_problems")
+    n_problems = st.number_input("🔢 Problems", min_value=5, max_value=30, value=16, step=1, key="n_problems")
 
-# --- Font + Border ---
-r2c1, r2c2, r2c3, r2c4 = st.columns([2, 2, 1.2, 1.2])
+# ============================================================
+# Font / Border / Visuals
+# ============================================================
+r2c1, r2c2, r2c3, r2c4 = st.columns([2, 2, 1.3, 1.5])
 
 with r2c1:
     font_name = st.selectbox("🔤 Font", list(FONTS.keys()), key="font")
@@ -207,9 +218,9 @@ with r2c3:
     use_math_visuals = st.checkbox("📊 Math Visuals", value=True, key="use_math_visuals")
 
 with r2c4:
-    use_clipart = st.checkbox("🎨 Clipart", value=False, key="use_clipart")
+    use_clipart = st.checkbox("🖼️ Use Clipart in Problems", value=False, key="use_clipart")
 
-# --- Variant controls ---
+# Variant
 st.session_state.setdefault("variant", 1)
 
 
@@ -223,30 +234,31 @@ with v1:
 with v2:
     st.number_input("Variant #", min_value=1, max_value=9999, step=1, key="variant")
 with v3:
-    st.caption(f"Variant **#{st.session_state.variant}** — changing Theme/Font/Border keeps same questions.")
+    st.caption(f"Variant **#{st.session_state.variant}** — Theme / Font / Border changes keep same questions.")
 
 # ============================================================
-# Clipart Library (GitHub) — expander
+# Clipart Library
 # ============================================================
 selected_clipart_uris = []
 storage = get_storage()
+if "clipart_picks" not in st.session_state:
+    st.session_state.clipart_picks = {}  # {category: [urls]}
 
-with st.expander("🖼️ Clipart Library (GitHub) — upload & manage", expanded=False):
+with st.expander("🖼️ Clipart Library (GitHub) — upload & choose images for problems", expanded=False):
     if storage is None:
         st.warning(
-            "⚠️ ยังไม่ได้ตั้งค่า GitHub credentials — ไปที่ Streamlit Cloud → Settings → Secrets "
-            "แล้วใส่ `GITHUB_TOKEN`, `GITHUB_REPO`, `GITHUB_BRANCH`"
+            "⚠️ ยังไม่ได้ตั้งค่า GitHub secrets — ใส่ `GITHUB_TOKEN`, `GITHUB_REPO`, `GITHUB_BRANCH` "
+            "ใน Streamlit Cloud → Settings → Secrets"
         )
     else:
         token, repo, branch = get_github_creds()
         cats = cached_categories(token, repo, branch)
 
         st.markdown("**Upload new clipart**")
-        u1, u2 = st.columns([1.5, 2.5])
+        u1, u2 = st.columns([1.6, 2.4])
         with u1:
             if cats:
-                cat_options = cats + ["+ สร้างหมวดใหม่"]
-                cat_choice = st.selectbox("หมวดหมู่", cat_options, key="upload_cat_choice")
+                cat_choice = st.selectbox("หมวดหมู่", cats + ["+ สร้างหมวดใหม่"], key="upload_cat_choice")
             else:
                 cat_choice = "+ สร้างหมวดใหม่"
         with u2:
@@ -256,13 +268,13 @@ with st.expander("🖼️ Clipart Library (GitHub) — upload & manage", expande
                 new_cat = ""
 
         upload_category = new_cat.strip() if (cat_choice == "+ สร้างหมวดใหม่" or not cats) else cat_choice
+
         uploaded = st.file_uploader(
             "เลือกรูป (PNG, JPG, SVG, WEBP)",
             type=["png", "jpg", "jpeg", "svg", "webp"],
             accept_multiple_files=True,
             key="clipart_uploader",
         )
-
         if uploaded and st.button("⬆️ Upload to GitHub", type="primary"):
             if not upload_category:
                 st.error("กรุณาใส่ชื่อหมวดหมู่")
@@ -279,52 +291,93 @@ with st.expander("🖼️ Clipart Library (GitHub) — upload & manage", expande
                 cached_categories.clear()
                 cached_images.clear()
 
-        # --- Browse & select ---
         st.markdown("---")
-        st.markdown("**Browse & select clipart to use**")
-        if not cats:
-            st.info("ยังไม่มีหมวดหมู่ — อัปโหลดรูปแรกได้เลย")
-        else:
-            browse_cat = st.selectbox("เลือกหมวดหมู่", cats, key="browse_cat")
+        st.markdown("**เลือกภาพที่จะใช้ในโจทย์** (ติ๊กใช้ภาพไหนก็ได้ ถ้าไม่ติ๊กเลยแต่เปิด 🖼️ Use Clipart = ใช้ทุกภาพในหมวดที่กำลังดู)")
+        if cats:
+            browse_cat = st.selectbox("ดูหมวดหมู่", cats, key="browse_cat")
             imgs = cached_images(token, repo, branch, browse_cat)
             if not imgs:
                 st.info(f"หมวด '{browse_cat}' ยังไม่มีรูป")
             else:
-                st.caption(f"พบ {len(imgs)} รูป — ติ๊กเลือกรูปที่จะใช้ (ถ้าไม่ติ๊กและเปิด Clipart = สุ่มทั้งหมด)")
+                prev_picks = st.session_state.clipart_picks.get(browse_cat, [])
                 cols = st.columns(5)
-                selected_files = []
+                picks = []
                 for idx, im in enumerate(imgs):
                     with cols[idx % 5]:
                         try:
                             st.image(im["download_url"], use_container_width=True, caption=im["name"])
                         except Exception:
                             st.text(im["name"])
-                        if st.checkbox("ใช้", key=f"pick_{browse_cat}_{im['name']}"):
-                            selected_files.append(im)
+                        checked = st.checkbox(
+                            "ใช้ภาพนี้",
+                            value=(im["download_url"] in prev_picks),
+                            key=f"pick_{browse_cat}_{im['name']}",
+                        )
+                        if checked:
+                            picks.append(im["download_url"])
+                st.session_state.clipart_picks[browse_cat] = picks
 
-                if selected_files:
-                    for im in selected_files:
-                        uri = cached_data_uri(im["download_url"])
-                        if uri:
-                            selected_clipart_uris.append(uri)
-                else:
-                    # ถ้าไม่ได้ติ๊ก แต่เปิด Clipart → สุ่มจากทุกไฟล์
-                    for im in imgs:
-                        uri = cached_data_uri(im["download_url"])
-                        if uri:
-                            selected_clipart_uris.append(uri)
+                # Build pool: picks across cats; if none, all in current cat
+                all_picked = []
+                for urls in st.session_state.clipart_picks.values():
+                    all_picked.extend(urls)
+                urls_to_use = all_picked if all_picked else [im["download_url"] for im in imgs]
+                for u in urls_to_use:
+                    uri = cached_data_uri(u)
+                    if uri:
+                        selected_clipart_uris.append(uri)
+
+                st.caption(f"จะใช้ภาพทั้งหมด {len(selected_clipart_uris)} รูปในโจทย์ (ถ้าติ๊ก 🖼️ Use Clipart in Problems)")
+        else:
+            st.info("ยังไม่มีหมวดหมู่ — อัปโหลดรูปแรกได้เลย")
 
 # ============================================================
-# Seed
+# Build layout based on Grade + Layout choice
+# ============================================================
+preset = GRADE_PRESETS.get(grade, GRADE_PRESETS["K"])
+
+if layout_name == "Auto (by Grade)":
+    layout = {
+        "columns": preset["columns"],
+        "gap": preset["gap"],
+        "row_gap": preset["row_gap"],
+        "font_size": preset["font_size"],
+        "work_space": preset["work_space"],
+        "show_visual": True,
+        "visual_align": "left",
+        "max_svg_height": preset["max_svg_height"],
+        "img_size": preset["img_size"],
+        "ak_columns": preset["ak_columns"],
+    }
+else:
+    base = LAYOUTS[layout_name]
+    layout = {
+        "columns": base["columns"],
+        "gap": base["gap"],
+        "row_gap": base["row_gap"],
+        "font_size": preset["font_size"],
+        "work_space": base["work_space"],
+        "show_visual": True,
+        "visual_align": base.get("visual_align", "left"),
+        "max_svg_height": preset["max_svg_height"],
+        "img_size": preset["img_size"],
+        "ak_columns": preset["ak_columns"],
+    }
+
+theme = dict(THEMES[theme_name])
+theme["font_family"] = FONTS[font_name]
+theme["title_size"] = preset["title_size"]
+
+border_css = BORDERS[border_name].format(primary=theme["primary"], accent=theme["accent_bg"])
+
+# ============================================================
+# Seed + Generate
 # ============================================================
 seed_str = f"{grade}|{topic}|{st.session_state.variant}|{n_problems}"
 seed = int(hashlib.md5(seed_str.encode()).hexdigest()[:8], 16)
 
-# ============================================================
-# Generate + Render
-# ============================================================
 with st.spinner("Generating worksheet…"):
-    image_pool = selected_clipart_uris if use_clipart else None
+    image_pool = selected_clipart_uris if (use_clipart and selected_clipart_uris) else None
     problems = generators.generate(
         topic=topic,
         n=int(n_problems),
@@ -332,15 +385,6 @@ with st.spinner("Generating worksheet…"):
         use_visual=use_math_visuals,
         seed=seed,
         image_pool=image_pool,
-    )
-
-    theme = dict(THEMES[theme_name])
-    theme["font_family"] = FONTS[font_name]
-    layout = LAYOUTS[layout_name]
-
-    border_css = BORDERS[border_name].format(
-        primary=theme["primary"],
-        accent=theme["accent_bg"],
     )
 
     ctx = {
@@ -353,19 +397,14 @@ with st.spinner("Generating worksheet…"):
             "subtitle": f"Grade {grade} · US Common Core Math",
             "badge": f"Grade {grade}",
             "directions": generators.get_directions(topic),
-            "footer_left": "© Your Store · Personal & Classroom Use Only",
-            "footer_right": "worksheet-factory.streamlit.app",
             "show_student_info": True,
         },
     }
-
     ctx_json = json.dumps(ctx, ensure_ascii=False)
     worksheet_pdf = render_pdf("worksheet.html", ctx_json)
     answer_pdf = render_pdf("answer_key.html", ctx_json)
 
-# ============================================================
 # Summary
-# ============================================================
 try:
     n_pages = pdf_page_count(worksheet_pdf)
     pages_txt = f"**{n_pages}** page(s)"
@@ -375,63 +414,36 @@ except Exception:
 st.info(
     f"**{topic}** · Grade **{grade}** · **{len(problems)}** problems · {pages_txt} · "
     f"Font: **{font_name}** · Border: **{border_name}** · "
-    f"Clipart: {'✅' if use_clipart and selected_clipart_uris else '—'}"
+    f"Images in problems: {'✅ ' + str(len(selected_clipart_uris)) + ' imgs' if (use_clipart and selected_clipart_uris) else '—'}"
 )
 
 # ============================================================
-# Preview + Downloads
+# Preview + Download
 # ============================================================
 left, right = st.columns([2.2, 1])
 
 with left:
     st.subheader("👁️ Preview (Page 1)")
     try:
-        preview_png = first_page_png(worksheet_pdf, dpi=110)
-        st.image(preview_png, use_container_width=True)
+        st.image(first_page_png(worksheet_pdf, dpi=110), use_container_width=True)
     except Exception as e:
         st.warning(f"Preview unavailable: {e}")
 
 with right:
     st.subheader("⬇️ Downloads")
-    safe_topic = topic.lower().replace(" ", "_").replace("&", "and")
-    safe_grade = grade.lower().replace(" ", "")
+    safe_topic = topic.lower().replace(" ", "_").replace("&", "and").replace("(", "").replace(")", "")
+    safe_grade = grade.lower().replace("-", "").replace(" ", "")
     base = f"{safe_topic}_{safe_grade}_v{st.session_state.variant:02d}"
 
-    st.download_button(
-        "📄 Worksheet PDF",
-        data=worksheet_pdf,
-        file_name=f"{base}_worksheet.pdf",
-        mime="application/pdf",
-        use_container_width=True,
-    )
-    st.download_button(
-        "🔑 Answer Key PDF",
-        data=answer_pdf,
-        file_name=f"{base}_answer_key.pdf",
-        mime="application/pdf",
-        use_container_width=True,
-    )
+    st.download_button("📄 Worksheet PDF", data=worksheet_pdf, file_name=f"{base}_worksheet.pdf", mime="application/pdf", use_container_width=True)
+    st.download_button("🔑 Answer Key PDF", data=answer_pdf, file_name=f"{base}_answer_key.pdf", mime="application/pdf", use_container_width=True)
 
     zip_buf = io.BytesIO()
     with zipfile.ZipFile(zip_buf, "w", zipfile.ZIP_DEFLATED) as zf:
         zf.writestr(f"{base}_worksheet.pdf", worksheet_pdf)
         zf.writestr(f"{base}_answer_key.pdf", answer_pdf)
-    st.download_button(
-        "📦 Both (ZIP)",
-        data=zip_buf.getvalue(),
-        file_name=f"{base}_bundle.zip",
-        mime="application/zip",
-        use_container_width=True,
-    )
-
-    st.caption(
-        f"Worksheet: {len(worksheet_pdf)//1024} KB · "
-        f"Answer key: {len(answer_pdf)//1024} KB"
-    )
+    st.download_button("📦 Both (ZIP)", data=zip_buf.getvalue(), file_name=f"{base}_bundle.zip", mime="application/zip", use_container_width=True)
+    st.caption(f"Worksheet: {len(worksheet_pdf)//1024} KB · Answer key: {len(answer_pdf)//1024} KB")
 
 st.markdown("---")
-st.caption(
-    "💡 Same settings + variant = same worksheet. "
-    "Click 🎲 **New Problems** or change **Variant #** for new questions. "
-    "Theme / Font / Border changes keep the same problems."
-)
+st.caption("💡 Same settings + variant = same worksheet. Click 🎲 New Problems for fresh questions.")
