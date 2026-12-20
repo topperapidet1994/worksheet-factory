@@ -108,12 +108,16 @@
     flex-direction: column;
     justify-content: space-between;
     padding: 0 5px;
+    overflow: visible;               /* ← FIX */
   }
   .problem-col:first-child { padding-left: 0; }
   .problem-col:last-child  { padding-right: 0; }
   .problem-col + .problem-col { border-left: 1px dashed #fca5a5; }
 
-  .problem { width: 100%; }
+  .problem {
+    width: 100%;
+    flex-shrink: 0;                  /* ← FIX */
+  }
 
   .q-row {
     position: relative;
@@ -189,6 +193,7 @@
   .visual-html { margin: 2px 0 1px 0; }
   .visual-html svg {
     max-width: 100%;
+    max-height: {{ layout.img_size * 2.5 }}px;   /* ← FIX */
     height: auto;
     display: block;
   }
