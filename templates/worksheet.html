@@ -5,7 +5,41 @@
 <style>
   @import url('https://fonts.googleapis.com/css2?family=Comic+Neue:wght@400;700&family=Fredoka:wght@500;600;700&family=Nunito:wght@400;600;700;800&family=Poppins:wght@400;600;700&family=Quicksand:wght@500;600;700&family=Patrick+Hand&family=Schoolbell&family=Baloo+2:wght@500;700&display=swap');
 
-  @page { size: 8.5in 11in; margin: 0.4in; }
+  /* Reserve 0.15in at bottom for footer/page number */
+  @page {
+    size: 8.5in 11in;
+    margin: 0.4in 0.4in 0.55in 0.4in;
+
+    @top-center {
+      content: element(pageHeader);
+      width: 100%;
+      vertical-align: bottom;
+      padding-bottom: 4px;
+    }
+
+    @bottom-left {
+      content: element(pageFooterText);
+      font-size: 8pt;
+      color: #888;
+      vertical-align: top;
+      padding-top: 4px;
+    }
+
+    @bottom-right {
+      content: "Page " counter(page) " of " counter(pages);
+      font-size: 8.5pt;
+      color: #666;
+      font-weight: 600;
+      vertical-align: top;
+      padding-top: 4px;
+    }
+  }
+
+  /* Hide running header on page 1 (page 1 uses the full colored header in body) */
+  @page :first {
+    @top-center { content: none; }
+  }
+
   * { box-sizing: border-box; }
   html, body {
     margin: 0; padding: 0;
@@ -14,6 +48,36 @@
     font-size: {{ layout.font_size }}pt;
     line-height: 1.35;
   }
+
+  /* Running elements (rendered by @page rules) */
+  .page-header-running {
+    position: running(pageHeader);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    width: 100%;
+    border-bottom: 2px solid {{ theme.primary }};
+    padding-bottom: 3px;
+    font-size: 10pt;
+    color: {{ theme.primary }};
+    font-weight: 700;
+  }
+  .page-header-running .phr-title { font-size: 11pt; }
+  .page-header-running .phr-badge {
+    background: {{ theme.primary }};
+    color: #fff;
+    padding: 2px 10px;
+    border-radius: 12px;
+    font-size: 8.5pt;
+  }
+
+  .page-footer-running {
+    position: running(pageFooterText);
+    font-size: 8pt;
+    color: #888;
+    white-space: nowrap;
+  }
+
   .page-frame { {{ border_css | safe }} }
 
   .header {
@@ -85,7 +149,6 @@
   }
   .directions strong { color: {{ theme.primary }}; }
 
-  /* ===== Problems: CSS column-count (native, no flex bugs) ===== */
   .problems {
     column-count: {{ layout.columns }};
     column-gap: {{ layout.gap }}px;
@@ -107,7 +170,6 @@
   .q-body { flex: 1; min-width: 0; }
   .q-text { font-weight: 700; }
 
-  /* ===== Answer Box (inline + standalone) ===== */
   .answer-box, .answer-box-inline {
     display: inline-block;
     border: 2px solid #334155;
@@ -116,19 +178,10 @@
     vertical-align: middle;
     margin: 0 4px;
   }
-  .answer-box-inline {
-    min-width: 52px;
-    height: 24px;
-  }
-  .answer-box {
-    min-width: 62px;
-    height: 30px;
-  }
-  .answer-row {
-    margin: 4px 0 2px 4px;
-  }
+  .answer-box-inline { min-width: 52px; height: 24px; }
+  .answer-box { min-width: 62px; height: 30px; }
+  .answer-row { margin: 4px 0 2px 4px; }
 
-  /* ===== Pattern ===== */
   .pattern-row {
     display: flex;
     align-items: center;
@@ -145,7 +198,6 @@
     flex-shrink: 0;
   }
 
-  /* ===== Image grids ===== */
   .visual-html { margin: 3px 0 1px 0; }
   .img-grid {
     display: flex;
@@ -182,7 +234,6 @@
   .img-wrap.crossed::before { transform: rotate(35deg); }
   .img-wrap.crossed::after  { transform: rotate(-35deg); }
 
-  /* ===== Math row (Addition / Subtraction visual) ===== */
   .math-row {
     display: flex;
     align-items: flex-end;
@@ -223,7 +274,6 @@
     max-width: {{ layout.img_size * 5 + 14 }}px;
   }
 
-  /* ===== Compare ===== */
   .compare-row {
     display: flex;
     align-items: stretch;
@@ -266,58 +316,66 @@
 </style>
 </head>
 <body>
-<div class="page-frame">
 
-  <div class="header">
-    <div class="header-left">
-      <div class="title">{{ meta.title }}</div>
-      {% if meta.subtitle %}
-      <div class="subtitle">{{ meta.subtitle }}</div>
-      {% endif %}
-    </div>
-    <div class="badge">{{ meta.badge }}</div>
+  <!-- Running elements (used by @page rules on page 2+) -->
+  <div class="page-header-running">
+    <span class="phr-title">{{ meta.title }}</span>
+    <span class="phr-badge">{{ meta.badge }}</span>
   </div>
+  <div class="page-footer-running">{{ meta.footer_text }}</div>
 
-  {% if meta.show_student_info %}
-  <div class="student-info">
-    <div class="field name-field">Name: &nbsp;</div>
-    <div class="field date-field">Date: &nbsp;</div>
-    <div class="field score-field">Score: <span class="score-line">&nbsp;</span> / {{ problems|length }}</div>
-  </div>
-  {% endif %}
+  <div class="page-frame">
 
-  {% if meta.directions %}
-  <div class="directions">
-    <strong>Directions:</strong> {{ meta.directions }}
-  </div>
-  {% endif %}
-
-  <div class="problems">
-    {% for p in problems %}
-    <div class="problem">
-      <div class="q-row">
-        <span class="num">{{ p.number }}.</span>
-        <div class="q-body">
-          {% if p.question %}<span class="q-text">{{ p.question | blank_to_box | safe }}</span>{% endif %}
-          {% if p.decorative_img and layout.show_visual %}
-          <img src="{{ p.decorative_img }}" alt="" style="height:{{ layout.img_size }}px;vertical-align:middle;margin-left:6px;" />
-          {% endif %}
-        </div>
+    <div class="header">
+      <div class="header-left">
+        <div class="title">{{ meta.title }}</div>
+        {% if meta.subtitle %}
+        <div class="subtitle">{{ meta.subtitle }}</div>
+        {% endif %}
       </div>
-
-      {% if layout.show_visual and p.visual_html %}
-      <div class="visual-html">{{ p.visual_html | safe }}</div>
-      {% elif layout.show_visual and p.svg %}
-      <div class="visual-html">{{ p.svg | safe }}</div>
-      {% endif %}
-
-      {% if layout.work_space > 0 and not p.visual_html and not p.svg %}
-      <div class="work-space"></div>
-      {% endif %}
+      <div class="badge">{{ meta.badge }}</div>
     </div>
-    {% endfor %}
-  </div>
 
-</div>
+    {% if meta.show_student_info %}
+    <div class="student-info">
+      <div class="field name-field">Name: &nbsp;</div>
+      <div class="field date-field">Date: &nbsp;</div>
+      <div class="field score-field">Score: <span class="score-line">&nbsp;</span> / {{ problems|length }}</div>
+    </div>
+    {% endif %}
+
+    {% if meta.directions %}
+    <div class="directions">
+      <strong>Directions:</strong> {{ meta.directions }}
+    </div>
+    {% endif %}
+
+    <div class="problems">
+      {% for p in problems %}
+      <div class="problem">
+        <div class="q-row">
+          <span class="num">{{ p.number }}.</span>
+          <div class="q-body">
+            {% if p.question %}<span class="q-text">{{ p.question | blank_to_box | safe }}</span>{% endif %}
+            {% if p.decorative_img and layout.show_visual %}
+            <img src="{{ p.decorative_img }}" alt="" style="height:{{ layout.img_size }}px;vertical-align:middle;margin-left:6px;" />
+            {% endif %}
+          </div>
+        </div>
+
+        {% if layout.show_visual and p.visual_html %}
+        <div class="visual-html">{{ p.visual_html | safe }}</div>
+        {% elif layout.show_visual and p.svg %}
+        <div class="visual-html">{{ p.svg | safe }}</div>
+        {% endif %}
+
+        {% if layout.work_space > 0 and not p.visual_html and not p.svg %}
+        <div class="work-space"></div>
+        {% endif %}
+      </div>
+      {% endfor %}
+    </div>
+
+  </div>
 </body>
 </html>
