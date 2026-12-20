@@ -105,14 +105,21 @@
   }
   .directions strong { color: {{ theme.primary }}; }
 
-  .problems {
-    column-count: {{ layout.columns }};
-    column-gap: {{ layout.gap }}px;
-    column-rule: 1px dashed #d6d6d6;
+  /* ===== Table-based layout (reliable in WeasyPrint) ===== */
+  .problem-table {
+    width: 100%;
+    border-collapse: collapse;
+    table-layout: fixed;
   }
+  .problem-col {
+    vertical-align: top;
+    padding: 0 8px;
+  }
+  .problem-col:first-child { padding-left: 0; }
+  .problem-col:last-child  { padding-right: 0; }
+  .problem-col + .problem-col { border-left: 1px dashed #d6d6d6; }
+
   .problem {
-    break-inside: avoid;
-    page-break-inside: avoid;
     margin-bottom: {{ layout.row_gap }}px;
     padding-bottom: 2px;
   }
@@ -302,31 +309,37 @@
   </div>
   {% endif %}
 
-  <div class="problems">
-    {% for p in problems %}
-    <div class="problem">
-      <div class="q-row">
-        <span class="num">{{ p.number }}.</span>
-        <div class="q-body">
-          {% if p.question %}<span class="q-text">{{ p.question | blank_to_box | safe }}</span>{% endif %}
-          {% if p.decorative_img and layout.show_visual %}
-          <img src="{{ p.decorative_img }}" alt="" style="height:{{ layout.img_size }}px;vertical-align:middle;margin-left:6px;" />
+  <table class="problem-table">
+    <tr>
+      {% for col in problem_columns %}
+      <td class="problem-col" style="width: {{ (100 / problem_columns|length)|round(2) }}%;">
+        {% for p in col %}
+        <div class="problem">
+          <div class="q-row">
+            <span class="num">{{ p.number }}.</span>
+            <div class="q-body">
+              {% if p.question %}<span class="q-text">{{ p.question | blank_to_box | safe }}</span>{% endif %}
+              {% if p.decorative_img and layout.show_visual %}
+              <img src="{{ p.decorative_img }}" alt="" style="height:{{ layout.img_size }}px;vertical-align:middle;margin-left:6px;" />
+              {% endif %}
+            </div>
+          </div>
+
+          {% if layout.show_visual and p.visual_html %}
+          <div class="visual-html">{{ p.visual_html | safe }}</div>
+          {% elif layout.show_visual and p.svg %}
+          <div class="visual-html">{{ p.svg | safe }}</div>
+          {% endif %}
+
+          {% if layout.work_space > 0 and not p.visual_html and not p.svg %}
+          <div class="work-space"></div>
           {% endif %}
         </div>
-      </div>
-
-      {% if layout.show_visual and p.visual_html %}
-      <div class="visual-html">{{ p.visual_html | safe }}</div>
-      {% elif layout.show_visual and p.svg %}
-      <div class="visual-html">{{ p.svg | safe }}</div>
-      {% endif %}
-
-      {% if layout.work_space > 0 and not p.visual_html and not p.svg %}
-      <div class="work-space"></div>
-      {% endif %}
-    </div>
-    {% endfor %}
-  </div>
+        {% endfor %}
+      </td>
+      {% endfor %}
+    </tr>
+  </table>
 
 </div>
 </body>
