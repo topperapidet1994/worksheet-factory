@@ -1,11 +1,9 @@
 """
-app.py — Worksheet Factory v4 (Full)
-- 8.5 x 11 in (US Letter), no footer below frame
-- Top controls (no sidebar): Grade -> Topic cascade, Theme, Layout, Font, Border
-- Age-appropriate typography (Pre-K to Grade 5, US Common Core)
-- GitHub permanent clipart upload with custom categories
-- Clipart integrated inside Counting / Comparing / Patterns / Addition / Subtraction
-- Answer key shows visual answers (SVG/images)
+app.py — Worksheet Factory v5 (Full)
+- Grade → Topic → Style cascade (dropdowns on top, no sidebar)
+- Multiple styles per topic (Number Bonds: Pictures/Number Line/Simple, etc.)
+- GitHub clipart upload with custom categories
+- Age-appropriate typography, 8.5×11 in (US Letter)
 """
 import io
 import json
@@ -90,13 +88,14 @@ GRADE_PRESETS = {
 # LAYOUTS
 # ============================================================
 LAYOUTS = {
-    "Auto (by Grade)":       {},
-    "2 Columns (Recommended)": {"columns": 2, "gap": 20, "row_gap": 12, "work_space": 0, "visual_align": "left"},
-    "3 Columns (Compact)":     {"columns": 3, "gap": 16, "row_gap": 10, "work_space": 0, "visual_align": "left"},
-    "1 Column (Spacious)":     {"columns": 1, "gap": 0,  "row_gap": 22, "work_space": 14, "visual_align": "center"},
+    "Auto (by Grade)":        {},
+    "2 Columns (Recommended)":{"columns": 2, "gap": 20, "row_gap": 12, "work_space": 0,  "visual_align": "left"},
+    "3 Columns (Compact)":    {"columns": 3, "gap": 16, "row_gap": 10, "work_space": 0,  "visual_align": "left"},
+    "1 Column (Spacious)":    {"columns": 1, "gap": 0,  "row_gap": 22, "work_space": 14, "visual_align": "center"},
 }
 
 env = Environment(loader=FileSystemLoader("templates"))
+
 
 # ============================================================
 # GitHub helpers
@@ -117,6 +116,7 @@ def get_storage():
     if not token or not repo:
         return None
     return GitHubStorage(token, repo, branch)
+
 
 # ============================================================
 # Cached helpers
@@ -151,7 +151,6 @@ def cached_images(token: str, repo: str, branch: str, category: str):
 
 @st.cache_data(show_spinner=False, ttl=600)
 def cached_data_uri(url: str):
-    """Download + resize clipart -> compact PNG/SVG data URI (crisp & small PDF)"""
     try:
         r = requests.get(url, timeout=15)
         if r.status_code != 200:
@@ -170,6 +169,7 @@ def cached_data_uri(url: str):
     except Exception:
         return None
 
+
 # ============================================================
 # Header
 # ============================================================
@@ -179,45 +179,46 @@ st.caption("US Common Core–aligned K–5 worksheets + answer keys. Built for T
 st.markdown("##### ⚙️ Settings")
 
 # ============================================================
-# Row 1: Grade & Topic cascade + Theme + Layout + Problems
+# Row 1: Grade → Topic → Style cascade + Theme + Layout + Problems
 # ============================================================
 grades = generators.get_grades()
 if "grade" not in st.session_state:
     st.session_state.grade = "2"
 
-
-def _on_grade_change():
-    g = st.session_state.grade
-    topics = generators.get_topics(g)
-    if st.session_state.get("topic") not in topics:
-        st.session_state.topic = topics[0]
-
-
-r1c1, r1c2, r1c3, r1c4, r1c5 = st.columns([1.1, 2.4, 1.6, 1.8, 1.2])
+r1c1, r1c2, r1c3, r1c4, r1c5, r1c6 = st.columns([1.0, 1.9, 1.8, 1.3, 1.3, 1.0])
 
 with r1c1:
-    grade = st.selectbox("🎓 Grade", grades, key="grade", on_change=_on_grade_change)
+    grade = st.selectbox("🎓 Grade", grades, key="grade")
 
+# Reset topic if invalid for current grade
 topics_available = generators.get_topics(grade)
-if "topic" not in st.session_state or st.session_state.topic not in topics_available:
+if st.session_state.get("topic") not in topics_available:
     st.session_state.topic = topics_available[0]
 
 with r1c2:
     topic = st.selectbox("📚 Topic", topics_available, key="topic")
 
+# Reset style if invalid for current topic
+styles_available = generators.get_styles(grade, st.session_state.topic)
+if st.session_state.get("style") not in styles_available:
+    st.session_state.style = styles_available[0]
+
 with r1c3:
-    theme_name = st.selectbox("🎨 Theme", list(THEMES.keys()), key="theme")
+    style_name = st.selectbox("🎨 Style", styles_available, key="style")
 
 with r1c4:
-    layout_name = st.selectbox("📐 Layout", list(LAYOUTS.keys()), key="layout")
+    theme_name = st.selectbox("🎨 Theme", list(THEMES.keys()), key="theme")
 
 with r1c5:
+    layout_name = st.selectbox("📐 Layout", list(LAYOUTS.keys()), key="layout")
+
+with r1c6:
     n_problems = st.number_input("🔢 Problems", min_value=5, max_value=30, value=10, step=1, key="n_problems")
 
 # ============================================================
-# Row 2: Font + Border + Visuals
+# Row 2: Font + Border + Clipart
 # ============================================================
-r2c1, r2c2, r2c3, r2c4 = st.columns([2, 2, 1.3, 1.5])
+r2c1, r2c2, r2c3 = st.columns([2, 2, 2])
 
 with r2c1:
     font_name = st.selectbox("🔤 Font", list(FONTS.keys()), key="font")
@@ -226,9 +227,6 @@ with r2c2:
     border_name = st.selectbox("🖼️ Border", list(BORDERS.keys()), key="border")
 
 with r2c3:
-    use_math_visuals = st.checkbox("📊 Math Visuals", value=True, key="use_math_visuals")
-
-with r2c4:
     use_clipart = st.checkbox("🖼️ Use Clipart in Problems", value=False, key="use_clipart")
 
 # ============================================================
@@ -248,16 +246,16 @@ with v1:
 with v2:
     st.number_input("Variant #", min_value=1, max_value=9999, step=1, key="variant")
 with v3:
-    st.caption(f"Variant **#{st.session_state.variant}** — Theme / Font / Border changes keep same questions.")
+    st.caption(f"Variant **#{st.session_state.variant}** — Style / Theme / Font / Border changes keep the same questions.")
 
 # ============================================================
-# Clipart Library (GitHub permanent storage)
+# Clipart Library
 # ============================================================
 selected_clipart_uris = []
 storage = get_storage()
 
 if "clipart_picks" not in st.session_state:
-    st.session_state.clipart_picks = {}  # {category: [download_urls]}
+    st.session_state.clipart_picks = {}
 
 with st.expander("🖼️ Clipart Library (GitHub) — upload & choose images for problems", expanded=False):
     if storage is None:
@@ -310,8 +308,8 @@ with st.expander("🖼️ Clipart Library (GitHub) — upload & choose images fo
 
         st.markdown("---")
         st.markdown(
-            "**เลือกภาพที่จะใช้ในโจทย์** (ติ๊กใช้ภาพไหนก็ได้ ถ้าไม่ติ๊กเลยแต่เปิด 🖼️ Use Clipart in Problems "
-            "= ใช้ทุกภาพในหมวดที่กำลังดู)"
+            "**เลือกภาพที่จะใช้ในโจทย์** — ติ๊กใช้ภาพไหนก็ได้ ถ้าไม่ติ๊กเลยแต่เปิด 🖼️ Use Clipart "
+            "= ใช้ทุกภาพในหมวดที่กำลังดู"
         )
 
         if cats:
@@ -341,7 +339,6 @@ with st.expander("🖼️ Clipart Library (GitHub) — upload & choose images fo
 
                 st.session_state.clipart_picks[browse_cat] = picks
 
-                # Aggregate picks across categories; if none, use all in current category
                 all_picked = []
                 for urls in st.session_state.clipart_picks.values():
                     all_picked.extend(urls)
@@ -392,7 +389,6 @@ else:
         "ak_columns": preset["ak_columns"],
     }
 
-# Cap image size based on column count so visuals never wrap awkwardly
 if cols == 1:
     img_size = preset["img_size"]
 elif cols == 2:
@@ -409,9 +405,9 @@ theme["title_size"] = preset["title_size"]
 border_css = BORDERS[border_name].format(primary=theme["primary"], accent=theme["accent_bg"])
 
 # ============================================================
-# Seed + Generate Problems
+# Seed + Generate
 # ============================================================
-seed_str = f"{grade}|{topic}|{st.session_state.variant}|{n_problems}"
+seed_str = f"{grade}|{topic}|{style_name}|{st.session_state.variant}|{n_problems}"
 seed = int(hashlib.md5(seed_str.encode()).hexdigest()[:8], 16)
 
 with st.spinner("Generating worksheet…"):
@@ -419,9 +415,9 @@ with st.spinner("Generating worksheet…"):
 
     problems = generators.generate(
         topic=topic,
+        style=style_name,
         n=int(n_problems),
         grade=grade,
-        use_visual=use_math_visuals,
         seed=seed,
         image_pool=image_pool,
     )
@@ -432,7 +428,7 @@ with st.spinner("Generating worksheet…"):
         "layout": layout,
         "border_css": border_css,
         "meta": {
-            "title": topic,
+            "title": f"{topic} — {style_name}",
             "subtitle": f"Grade {grade} · US Common Core Math",
             "badge": f"Grade {grade}",
             "directions": generators.get_directions(topic),
@@ -456,8 +452,8 @@ except Exception:
 clipart_status = f"✅ {len(selected_clipart_uris)} imgs" if (use_clipart and selected_clipart_uris) else "—"
 
 st.info(
-    f"**{topic}** · Grade **{grade}** · **{len(problems)}** problems · {pages_txt} · "
-    f"Font: **{font_name}** · Border: **{border_name}** · Clipart: {clipart_status}"
+    f"**{topic}** · Style: **{style_name}** · Grade **{grade}** · **{len(problems)}** problems · "
+    f"{pages_txt} · Font: **{font_name}** · Border: **{border_name}** · Clipart: {clipart_status}"
 )
 
 # ============================================================
@@ -476,15 +472,10 @@ with left:
 with right:
     st.subheader("⬇️ Downloads")
 
-    safe_topic = (
-        topic.lower()
-        .replace(" ", "_")
-        .replace("&", "and")
-        .replace("(", "")
-        .replace(")", "")
-    )
+    safe_topic = topic.lower().replace(" ", "_").replace("&", "and").replace("(", "").replace(")", "")
+    safe_style = style_name.lower().replace(" ", "_").replace("(", "").replace(")", "").replace("/", "")
     safe_grade = grade.lower().replace("-", "").replace(" ", "")
-    base = f"{safe_topic}_{safe_grade}_v{st.session_state.variant:02d}"
+    base = f"{safe_topic}_{safe_style}_{safe_grade}_v{st.session_state.variant:02d}"
 
     st.download_button(
         "📄 Worksheet PDF",
@@ -523,5 +514,5 @@ with right:
 st.markdown("---")
 st.caption(
     "💡 Same settings + variant = same worksheet. Click 🎲 **New Problems** or change **Variant #** for new questions. "
-    "Theme / Font / Border changes keep the same questions."
+    "Style / Theme / Font / Border changes keep the same questions."
 )
