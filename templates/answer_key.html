@@ -5,14 +5,11 @@
 <style>
   @import url('https://fonts.googleapis.com/css2?family=Comic+Neue:wght@400;700&family=Fredoka:wght@500;600;700&family=Nunito:wght@400;600;700;800&family=Poppins:wght@400;600;700&family=Quicksand:wght@500;600;700&family=Patrick+Hand&family=Schoolbell&family=Baloo+2:wght@500;700&display=swap');
 
-  @page {
-    size: 8.5in 11in;
-    margin: 0.45in;
-  }
+  @page { size: 8.5in 11in; margin: 0.45in; }
   * { box-sizing: border-box; }
   html, body {
     margin: 0; padding: 0;
-    font-family: "{{ theme.font_family }}", "Nunito", "Arial", sans-serif;
+    font-family: "{{ theme.font_family }}", "Nunito", Arial, sans-serif;
     color: {{ theme.text }};
     font-size: {{ layout.font_size }}pt;
   }
@@ -23,10 +20,10 @@
     justify-content: space-between;
     align-items: center;
     background: {{ theme.accent_bg }};
-    border-left: 9px solid {{ theme.primary }};
-    border-radius: 10px;
-    padding: 9px 14px;
-    margin-bottom: 14px;
+    border-left: 8px solid {{ theme.primary }};
+    border-radius: 9px;
+    padding: 8px 14px;
+    margin-bottom: 12px;
   }
   .title {
     font-size: {{ theme.title_size - 4 }}pt;
@@ -36,25 +33,25 @@
   .key-badge {
     background: {{ theme.primary }};
     color: #fff;
-    padding: 5px 14px;
+    padding: 4px 12px;
     border-radius: 6px;
-    font-size: {{ layout.font_size - 1.5 }}pt;
+    font-size: {{ layout.font_size - 2 }}pt;
     font-weight: 700;
-    letter-spacing: 0.5px;
+    white-space: nowrap;
   }
   .info {
     font-size: {{ layout.font_size - 2 }}pt;
     color: #555;
-    margin-bottom: 12px;
+    margin-bottom: 10px;
   }
   .grid {
     column-count: {{ layout.ak_columns }};
-    column-gap: 20px;
+    column-gap: 18px;
   }
   .answer-item {
     break-inside: avoid;
-    margin-bottom: 8px;
-    padding: 5px 10px;
+    margin-bottom: 7px;
+    padding: 4px 9px;
     background: {{ theme.accent_bg }};
     border-radius: 5px;
     font-size: {{ layout.font_size - 1 }}pt;
@@ -69,9 +66,14 @@
     color: #111;
   }
   .ans-img {
-    height: {{ layout.img_size * 0.8 }}px;
+    height: 24px;
     width: auto;
-    max-height: 30px;
+    max-width: 40px;
+    vertical-align: middle;
+  }
+  .answer-item .ans svg {
+    height: 22px;
+    width: 22px;
     vertical-align: middle;
   }
 </style>
