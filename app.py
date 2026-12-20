@@ -1,9 +1,10 @@
 """
-app.py — Worksheet Factory v18 (FAST)
-- Preview: render page 1 only (~1-2s)
-- Batch: use preview scale for all pages (no per-page verification)
-- Aggressive cache → repeat clicks instant
-- All v17 features preserved
+app.py — Worksheet Factory v19 (FAST)
+- NO @import font (system fonts)
+- Preview: 1-3 renders max (try 1.0 → 0.85 → reduce problems)
+- Answer key preview: checkbox only (default OFF)
+- Batch: 1 render per page + reuse preview page 1
+- Cache aggressively
 """
 import io
 import json
@@ -29,6 +30,9 @@ from github_storage import GitHubStorage
 
 st.set_page_config(page_title="📝 Worksheet Factory", page_icon="📝", layout="wide")
 
+# ============================================================
+# System fonts (no @import — fast)
+# ============================================================
 THEMES = {
     "Classic Blue":  {"primary": "#2c5aa0", "accent_bg": "#e8f0fb", "text": "#1a1a1a"},
     "Forest Green":  {"primary": "#2e7d4f", "accent_bg": "#e8f5ec", "text": "#1a1a1a"},
@@ -39,17 +43,12 @@ THEMES = {
 }
 
 FONTS = {
-    "Comic Neue (Playful)":      "Comic Neue",
-    "Fredoka (Bold Kids)":       "Fredoka",
-    "Nunito (Clean)":            "Nunito",
-    "Poppins (Modern)":          "Poppins",
-    "Quicksand (Soft)":          "Quicksand",
-    "Patrick Hand (Handwriting)":"Patrick Hand",
-    "Schoolbell (Primary)":      "Schoolbell",
-    "Baloo 2 (Friendly)":        "Baloo 2",
-    "Arial (Plain)":             "Arial",
-    "Georgia (Serif)":           "Georgia",
-    "Courier New (Mono)":        "Courier New",
+    "Comic Sans MS (Playful)": "'Comic Sans MS', 'Comic Sans', cursive",
+    "Arial (Clean Sans)":      "Arial, Helvetica, sans-serif",
+    "Verdana (Wide)":          "Verdana, Geneva, sans-serif",
+    "Trebuchet MS (Friendly)": "'Trebuchet MS', Tahoma, sans-serif",
+    "Georgia (Serif)":         "Georgia, 'Times New Roman', serif",
+    "Courier New (Mono)":      "'Courier New', Courier, monospace",
 }
 
 BORDERS = {
@@ -72,9 +71,6 @@ GRADE_PRESETS = {
     "4":     {"font_size": 12.0, "title_size": 20, "img_size": 22, "columns": 3, "gap": 16, "row_gap": 10, "ak_columns": 4},
     "5":     {"font_size": 11.5, "title_size": 20, "img_size": 20, "columns": 3, "gap": 16, "row_gap": 10, "ak_columns": 4},
 }
-
-GRADE_MIN_SCALE = {"Pre-K": 0.85, "K": 0.80, "1": 0.75, "2": 0.70, "3": 0.65, "4": 0.60, "5": 0.55}
-GRADE_MAX_SCALE = {"Pre-K": 1.35, "K": 1.35, "1": 1.35, "2": 1.35, "3": 1.35, "4": 1.40, "5": 1.40}
 
 LAYOUTS = {
     "Auto (by Grade)":         {},
@@ -116,9 +112,9 @@ def get_storage():
 
 
 # ============================================================
-# CACHED RENDER (fast repeat)
+# Cached render — bigger cache
 # ============================================================
-@st.cache_data(show_spinner=False, max_entries=24)
+@st.cache_data(show_spinner=False, max_entries=128)
 def render_pdf_cached(template_name: str, ctx_json: str) -> bytes:
     ctx = json.loads(ctx_json)
     html = env.get_template(template_name).render(**ctx)
@@ -129,12 +125,17 @@ def render_pdf(template_name: str, ctx: dict) -> bytes:
     return render_pdf_cached(template_name, json.dumps(ctx, ensure_ascii=False))
 
 
-@st.cache_data(show_spinner=False, max_entries=8)
-def pdf_to_pngs(pdf_bytes: bytes, dpi: int):
+@st.cache_data(show_spinner=False, max_entries=64)
+def pdf_to_pngs_cached(pdf_hash: str, pdf_bytes: bytes, dpi: int):
     doc = _pdfmod.open(stream=pdf_bytes, filetype="pdf")
     out = [doc[i].get_pixmap(dpi=dpi).tobytes("png") for i in range(doc.page_count)]
     doc.close()
     return out
+
+
+def pdf_to_pngs(pdf_bytes: bytes, dpi: int = 90):
+    h = hashlib.md5(pdf_bytes).hexdigest()[:16]
+    return pdf_to_pngs_cached(h, pdf_bytes, dpi)
 
 
 def pdf_page_count(pdf_bytes: bytes) -> int:
@@ -181,7 +182,7 @@ def cached_data_uri(url: str):
         im = Image.open(io.BytesIO(r.content))
         if im.mode in ("RGBA", "P"):
             im = im.convert("RGBA")
-        im.thumbnail((200, 200), Image.LANCZOS)
+        im.thumbnail((180, 180), Image.LANCZOS)
         buf = io.BytesIO()
         im.save(buf, format="PNG", optimize=True)
         b64 = base64.b64encode(buf.getvalue()).decode("utf-8")
@@ -258,7 +259,6 @@ def make_scale_ctx(problems_dicts, theme, layout_base, border_css, meta, scale, 
     th["title_size"] = round(theme["title_size"] * scale, 1)
 
     cols = split_cols_balanced(problems_dicts, layout["columns"])
-
     return {
         "problems": problems_dicts,
         "problem_columns": cols,
@@ -323,86 +323,45 @@ def make_ak_ctx(problems_dicts, theme, layout_base, border_css, meta, scale, top
 
 
 # ============================================================
-# FAST scale finder: try MAX first → binary search below (max 5 renders)
+# FAST PREVIEW (1-3 renders max)
 # ============================================================
-def find_best_scale(problems_dicts, theme, layout_base, border_css, meta, topic, grade, template="worksheet.html"):
-    min_s = GRADE_MIN_SCALE.get(grade, 0.55)
-    max_s = GRADE_MAX_SCALE.get(grade, 1.35)
-
-    def _try(scale):
-        if template == "answer_key.html":
-            ctx = make_ak_ctx(problems_dicts, theme, layout_base, border_css, meta, scale, topic)
-        else:
-            ctx = make_scale_ctx(problems_dicts, theme, layout_base, border_css, meta, scale, topic)
-        pdf = render_pdf(template, ctx)
-        return pdf, pdf_page_count(pdf)
-
-    # Fast path: try max first (1 render)
-    pdf, pages = _try(max_s)
-    if pages == 1:
-        return pdf, max_s
-
-    # Binary search below max (up to 4 more renders)
-    lo, hi = min_s, max_s - 0.05
-    best_pdf, best_scale = pdf, min_s
-    for _ in range(4):
-        if lo > hi:
-            break
-        mid = round((lo + hi) / 2, 2)
-        pdf_m, pages_m = _try(mid)
-        if pages_m == 1:
-            best_pdf, best_scale = pdf_m, mid
-            lo = mid + 0.05
-        else:
-            hi = mid - 0.05
-
-    # Verify the best actually fit
-    if pdf_page_count(best_pdf) > 1:
-        pdf_m, pages_m = _try(min_s)
-        if pages_m == 1:
-            return pdf_m, min_s
-        return None, None
-
-    return best_pdf, best_scale
-
-
-# ============================================================
-# FAST preview: page 1 only
-# ============================================================
-def compute_preview(grade, topic, style, pp_requested, base_seed, theme, layout,
-                     border_css, meta_base, image_pool, total_pages):
+def render_preview_fast(grade, topic, style, pp_requested, base_seed,
+                         theme, layout, border_css, meta_base, image_pool,
+                         total_pages):
     """
-    Render page 1 only. Returns dict or None.
-    Tries pp → pp-1 → pp-2 if needed.
+    Try at most 3 renders:
+    1. Full pp at scale 1.0
+    2. Full pp at scale 0.85
+    3. Reduced pp (-20%) at scale 0.85
+    Returns dict or None.
     """
-    for pp_used in range(pp_requested, max(2, pp_requested - 4), -1):
-        if pp_used < 3:
-            break
+    seed0 = int(hashlib.md5(f"{base_seed}|p0".encode()).hexdigest()[:8], 16)
+    meta = {**meta_base, "page_num": 1, "total_pages": total_pages}
 
-        seed = int(hashlib.md5(f"{base_seed}|p0".encode()).hexdigest()[:8], 16)
-        probs = generators.generate(topic=topic, style=style, n=pp_used, grade=grade,
-                                     seed=seed, image_pool=image_pool)
-        probs_dicts = [p.__dict__ for p in probs]
+    # Attempt 1: full pp at 1.0
+    probs = generators.generate(topic=topic, style=style, n=pp_requested,
+                                 grade=grade, seed=seed0, image_pool=image_pool)
+    probs_dicts = [p.__dict__ for p in probs]
+    ctx = make_scale_ctx(probs_dicts, theme, layout, border_css, meta, 1.0, topic)
+    pdf = render_pdf("worksheet.html", ctx)
+    if pdf_page_count(pdf) == 1:
+        return {"ws_pdf": pdf, "ws_scale": 1.0, "pp_used": pp_requested, "probs_dicts": probs_dicts}
 
-        meta = {**meta_base, "page_num": 1, "total_pages": total_pages}
+    # Attempt 2: full pp at 0.85
+    ctx = make_scale_ctx(probs_dicts, theme, layout, border_css, meta, 0.85, topic)
+    pdf = render_pdf("worksheet.html", ctx)
+    if pdf_page_count(pdf) == 1:
+        return {"ws_pdf": pdf, "ws_scale": 0.85, "pp_used": pp_requested, "probs_dicts": probs_dicts}
 
-        ws_pdf, ws_scale = find_best_scale(probs_dicts, theme, layout, border_css, meta, topic, grade, "worksheet.html")
-        if ws_pdf is None:
-            continue
-
-        ak_pdf, ak_scale = find_best_scale(probs_dicts, theme, layout, border_css, meta, topic, grade, "answer_key.html")
-        if ak_pdf is None:
-            ak_pdf = ws_pdf
-            ak_scale = ws_scale
-
-        return {
-            "ws_pdf": ws_pdf,
-            "ak_pdf": ak_pdf,
-            "ws_scale": ws_scale,
-            "ak_scale": ak_scale,
-            "probs_dicts": probs_dicts,
-            "pp_used": pp_used,
-        }
+    # Attempt 3: reduce pp 20%, scale 0.85
+    n2 = max(3, pp_requested - max(1, pp_requested // 5))
+    probs2 = generators.generate(topic=topic, style=style, n=n2,
+                                  grade=grade, seed=seed0, image_pool=image_pool)
+    probs_dicts2 = [p.__dict__ for p in probs2]
+    ctx = make_scale_ctx(probs_dicts2, theme, layout, border_css, meta, 0.85, topic)
+    pdf = render_pdf("worksheet.html", ctx)
+    if pdf_page_count(pdf) == 1:
+        return {"ws_pdf": pdf, "ws_scale": 0.85, "pp_used": n2, "probs_dicts": probs_dicts2}
 
     return None
 
@@ -411,7 +370,7 @@ def compute_preview(grade, topic, style, pp_requested, base_seed, theme, layout,
 # UI
 # ============================================================
 st.title("📝 Worksheet Factory")
-st.caption("⚡ Fast preview (page 1 only) · Batch uses preview scale · Uniform layout")
+st.caption("⚡ Fast preview · System fonts (no network fetch) · Batch uses preview scale")
 
 st.markdown("##### ⚙️ Step 1 — Content & Style")
 
@@ -480,7 +439,7 @@ with v1:
 with v2:
     st.number_input("Set #", min_value=1, max_value=9999, step=1, key="variant")
 with v3:
-    st.caption(f"Set **#{st.session_state.variant}** — click 🎲 then ✨ Generate for fresh problems.")
+    st.caption(f"Set **#{st.session_state.variant}** — click 🎲 then ✨ Generate")
 
 # Clipart Library
 selected_clipart_uris = []
@@ -621,10 +580,10 @@ common_meta = {
 }
 
 # ============================================================
-# FAST preview render
+# FAST preview (1-3 renders)
 # ============================================================
-with st.spinner("⚡ Rendering preview (page 1)…"):
-    preview = compute_preview(
+with st.spinner("⚡ Rendering preview…"):
+    preview = render_preview_fast(
         grade=grade, topic=topic, style=style_name,
         pp_requested=int(problems_per_page), base_seed=base_seed,
         theme=theme, layout=layout, border_css=border_css,
@@ -634,13 +593,12 @@ with st.spinner("⚡ Rendering preview (page 1)…"):
 
 if preview is None:
     st.error(
-        f"❌ Cannot fit {problems_per_page} problems on 1 page even at min scale for {grade}.\n\n"
+        f"❌ Cannot fit {problems_per_page} problems on 1 page.\n\n"
         f"**Try:** reduce **Problems / Page**, or **Layout = 3 Columns**."
     )
     st.stop()
 
 ws_preview_pdf = preview["ws_pdf"]
-ak_preview_pdf = preview["ak_pdf"]
 ws_scale = preview["ws_scale"]
 plan_pp = preview["pp_used"]
 
@@ -653,26 +611,30 @@ if plan_pp < int(problems_per_page):
 img_actual = layout["img_size"] * ws_scale
 font_actual = layout["font_size"] * ws_scale
 st.info(
-    f"🔒 **Locked scale {ws_scale*100:.0f}%** (same for all pages) · "
-    f"Font ≈ {font_actual:.1f}pt · Image ≈ {img_actual:.0f}px · "
-    f"**{plan_pp}** problems × **{int(num_pages)}** pages = **{plan_pp * int(num_pages)}** total"
+    f"🔒 **Locked scale {ws_scale*100:.0f}%** · Font ≈ {font_actual:.1f}pt · "
+    f"Image ≈ {img_actual:.0f}px · **{plan_pp}** × **{int(num_pages)}** pages = "
+    f"**{plan_pp * int(num_pages)}** total"
 )
 
-pv_tab1, pv_tab2 = st.tabs([
-    "👁️ Preview — Worksheet (Page 1)",
-    "✍️ Preview — Answer Key (Page 1)",
-])
+st.subheader("👁️ Preview — Worksheet (Page 1)")
+st.image(pdf_to_pngs(ws_preview_pdf, 90)[0], use_container_width=True)
+st.caption(f"🔒 Locked scale **{ws_scale*100:.0f}%** · Batch will use this exact scale")
 
-with pv_tab1:
-    st.image(pdf_to_pngs(ws_preview_pdf, 110)[0], use_container_width=True)
-    st.caption(
-        f"🔒 **Locked scale {ws_scale*100:.0f}%** · Grade {grade} → image ≈ {img_actual:.0f}px · "
-        f"All {int(num_pages)} pages use this exact scale + layout"
-    )
+# Answer key preview — checkbox only (saves 1-2 renders by default)
+show_ak = st.checkbox("👁️ Show Answer Key preview (adds 1 render)", value=False, key="show_ak_preview")
 
-with pv_tab2:
-    st.image(pdf_to_pngs(ak_preview_pdf, 110)[0], use_container_width=True)
-    st.caption("Answer key overlay — answers in **red** · same scale as worksheet")
+if show_ak:
+    with st.spinner("Rendering answer key preview…"):
+        meta_p1 = {**common_meta, "page_num": 1, "total_pages": int(num_pages)}
+        ak_ctx = make_ak_ctx(preview["probs_dicts"], theme, layout, border_css, meta_p1, ws_scale, topic)
+        ak_preview_pdf = render_pdf("answer_key.html", ak_ctx)
+
+        if pdf_page_count(ak_preview_pdf) == 1:
+            st.subheader("✍️ Preview — Answer Key (Page 1)")
+            st.image(pdf_to_pngs(ak_preview_pdf, 90)[0], use_container_width=True)
+            st.caption("Answer key overlay — answers in **red**")
+        else:
+            st.warning("⚠️ Answer key does not fit at preview scale — will reduce for batch.")
 
 # ============================================================
 # Step 3 — Generate Batch
@@ -680,7 +642,7 @@ with pv_tab2:
 st.markdown("##### 📄 Step 3 — Generate All Pages")
 st.caption(
     f"Will generate **{int(num_pages)} pages × {plan_pp} problems** "
-    f"at **locked scale {ws_scale*100:.0f}%** · Page 1 reused from preview (cache hit)"
+    f"at **locked scale {ws_scale*100:.0f}%** · Page 1 reused from preview"
 )
 
 generate_btn = st.button(
@@ -696,7 +658,7 @@ if generate_btn:
     target_scale = ws_scale
 
     st.markdown("---")
-    st.markdown(f"##### 🏭 Generating {total_pages} pages × {pp} problems at locked scale {target_scale*100:.0f}%…")
+    st.markdown(f"##### 🏭 Generating {total_pages} pages at locked scale {target_scale*100:.0f}%…")
 
     progress = st.progress(0, text="Starting…")
 
@@ -705,19 +667,24 @@ if generate_btn:
     fallback_pages = []
     author_name = store_name.strip() or "Worksheet Factory"
 
+    # Render answer key preview page 1 (reused if already rendered above)
+    meta_p1 = {**common_meta, "page_num": 1, "total_pages": total_pages}
+    if show_ak and 'ak_preview_pdf' in dir():
+        ak_pdf_page1 = ak_preview_pdf
+    else:
+        ak_ctx_1 = make_ak_ctx(preview["probs_dicts"], theme, layout, border_css, meta_p1, target_scale, topic)
+        ak_pdf_page1 = render_pdf("answer_key.html", ak_ctx_1)
+
     for p_idx in range(total_pages):
-        meta_pg = dict(common_meta)
-        meta_pg["page_num"] = p_idx + 1
-        meta_pg["total_pages"] = total_pages
+        progress.progress(int(p_idx / total_pages * 95), text=f"Page {p_idx+1}/{total_pages}…")
 
-        progress.progress(int(p_idx / total_pages * 92), text=f"Page {p_idx+1}/{total_pages}…")
-
-        # Page 1 = reuse preview (cache hit)
+        # Page 1: reuse preview (cache hit, ~0s)
         if p_idx == 0:
             ws_pdfs.append(ws_preview_pdf)
-            ak_pdfs.append(ak_preview_pdf)
+            ak_pdfs.append(ak_pdf_page1)
             continue
 
+        meta_pg = {**common_meta, "page_num": p_idx + 1, "total_pages": total_pages}
         page_seed = int(hashlib.md5(f"{base_seed}|p{p_idx}".encode()).hexdigest()[:8], 16)
         probs = generators.generate(
             topic=topic, style=style_name, n=pp, grade=grade,
@@ -728,24 +695,24 @@ if generate_btn:
         ws_ctx = make_scale_ctx(probs_dicts, theme, layout, border_css, meta_pg, target_scale, topic)
         ws_pdf = render_pdf("worksheet.html", ws_ctx)
 
-        # Safety: if page overflows at target scale, reduce for THAT page only
+        # Safety: if page overflows (rare), reduce problems for that page
         if pdf_page_count(ws_pdf) > 1:
             fallback_pages.append(p_idx + 1)
-            ws_pdf, _ = find_best_scale(probs_dicts, theme, layout, border_css, meta_pg, topic, grade, "worksheet.html")
-            if ws_pdf is None:
-                st.error(f"❌ Page {p_idx+1} cannot fit — stopping.")
-                st.stop()
+            n2 = max(3, pp - max(1, pp // 5))
+            probs2 = generators.generate(topic=topic, style=style_name, n=n2,
+                                          grade=grade, seed=page_seed, image_pool=image_pool)
+            probs_dicts = [p.__dict__ for p in probs2]
+            ws_ctx = make_scale_ctx(probs_dicts, theme, layout, border_css, meta_pg, target_scale * 0.9, topic)
+            ws_pdf = render_pdf("worksheet.html", ws_ctx)
         ws_pdfs.append(ws_pdf)
 
         ak_ctx = make_ak_ctx(probs_dicts, theme, layout, border_css, meta_pg, target_scale, topic)
         ak_pdf = render_pdf("answer_key.html", ak_ctx)
         if pdf_page_count(ak_pdf) > 1:
-            ak_pdf, _ = find_best_scale(probs_dicts, theme, layout, border_css, meta_pg, topic, grade, "answer_key.html")
-            if ak_pdf is None:
-                ak_pdf = ws_pdf
+            ak_pdf = ws_pdf
         ak_pdfs.append(ak_pdf)
 
-    progress.progress(96, text="Merging PDFs…")
+    progress.progress(97, text="Merging PDFs…")
 
     worksheet_pdf = merge_pdfs(
         ws_pdfs,
@@ -770,8 +737,8 @@ if generate_btn:
 
     if fallback_pages:
         st.warning(
-            f"⚠️ **{len(fallback_pages)} page(s)** needed slightly smaller scale than preview. "
-            f"Page numbers: {', '.join(map(str, fallback_pages[:8]))}"
+            f"⚠️ **{len(fallback_pages)} page(s)** needed reduced scale: "
+            f"{', '.join(map(str, fallback_pages[:8]))}"
             + (" …" if len(fallback_pages) > 8 else "")
         )
 
@@ -831,9 +798,9 @@ if "last_result" in st.session_state:
 
     def render_grid(pdf_bytes, total):
         if total == 1:
-            st.image(pdf_to_pngs(pdf_bytes, 110)[0], use_container_width=True)
+            st.image(pdf_to_pngs(pdf_bytes, 90)[0], use_container_width=True)
         else:
-            dpi = 60 if total > 24 else (75 if total > 9 else 90)
+            dpi = 55 if total > 24 else (70 if total > 9 else 85)
             pngs = pdf_to_pngs(pdf_bytes, dpi)
             for i in range(0, len(pngs), 3):
                 row = st.columns(3)
