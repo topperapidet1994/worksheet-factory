@@ -1,6 +1,9 @@
 """
-generators.py — Multiple styles per topic (TPT standard)
-Every topic has multiple styles selectable in the dropdown.
+generators.py — Multiple styles per topic
+Aligned with worksheet.html v7 CSS classes:
+  answer-box, answer-box-inline, answer-row, math-row, math-col, math-num, math-op,
+  group-grid, sub-eq, sub-grid, compare-row, compare-box, compare-num, compare-blank,
+  pattern-row, pattern-blank, img-grid, img-wrap, img-wrap.crossed, tf-wrap
 """
 import random
 import math
@@ -21,6 +24,9 @@ class Problem:
     sub_svgs: List[str] = field(default_factory=list)
 
 
+# ============================================================
+# Constants
+# ============================================================
 NAMES = ["Anna", "Ben", "Cara", "Dan", "Emma", "Finn", "Gina", "Hugo", "Ivy", "Jack", "Lily", "Max"]
 ITEMS = ["apples", "pencils", "stickers", "cookies", "books", "marbles", "crayons", "oranges", "balloons"]
 PLACES = ["park", "library", "classroom", "garden", "store", "playground"]
@@ -29,6 +35,9 @@ SHAPE_NAMES = {"circle": "Circle", "triangle": "Triangle", "square": "Square", "
 SHAPE_COLORS = ["#2c5aa0", "#d97706", "#2e7d4f", "#be185d", "#6d28d9"]
 
 
+# ============================================================
+# Helpers
+# ============================================================
 def _sample(items, n):
     if not items:
         return []
@@ -85,6 +94,7 @@ def _rect_svg(w, h):
 
 
 def _make_items(count, image_pool, crossed_indices=None):
+    """Return list of <span class="img-wrap"> items (image OR built-in icon)."""
     crossed = crossed_indices or set()
     items = []
     if image_pool:
@@ -100,6 +110,7 @@ def _make_items(count, image_pool, crossed_indices=None):
 
 
 def _add_col_html(a, b, image_pool):
+    """Small-sum addition: num above group of images + + + images + = + answer-box."""
     ga = "".join(_make_items(a, image_pool))
     gb = "".join(_make_items(b, image_pool))
     return ('<div class="math-row">'
@@ -109,19 +120,37 @@ def _add_col_html(a, b, image_pool):
             f'<div class="math-col"><div class="math-num">{b}</div>'
             f'<div class="group-grid">{gb}</div></div>'
             '<div class="math-op">=</div>'
-            '<div class="ans-box"></div>'
+            '<div class="answer-box"></div>'
             '</div>')
 
 
-# =========================================================
-# COUNTING STYLES
-# =========================================================
+def _add_tf_html(a, b):
+    """Large-sum addition: ten-frame for each addend."""
+    tf_a = ill.ten_frame(a, 20, size=110)
+    tf_b = ill.ten_frame(b, 20, size=110)
+    return ('<div class="math-row">'
+            f'<div class="math-col"><div class="math-num">{a}</div>'
+            f'<div class="tf-wrap">{tf_a}</div></div>'
+            '<div class="math-op">+</div>'
+            f'<div class="math-col"><div class="math-num">{b}</div>'
+            f'<div class="tf-wrap">{tf_b}</div></div>'
+            '<div class="math-op">=</div>'
+            '<div class="answer-box"></div>'
+            '</div>')
+
+
+# ============================================================
+# COUNTING
+# ============================================================
 def _counting_ten_frame(n, max_val, image_pool):
     probs = []
+    total_cells = 10 if max_val <= 10 else 20
     for i in range(1, n + 1):
         count = random.randint(1, max_val)
-        svg = ill.ten_frame(count, 10 if max_val <= 10 else 20)
-        probs.append(Problem(i, "______", str(count), svg=svg))
+        svg = ill.ten_frame(count, total_cells)
+        vh = (f'<div class="tf-wrap">{svg}</div>'
+              '<div class="answer-row"><span class="answer-box"></span></div>')
+        probs.append(Problem(i, "", str(count), visual_html=vh))
     return probs
 
 
@@ -130,7 +159,7 @@ def _counting_clipart(n, max_val, image_pool):
     for i in range(1, n + 1):
         count = random.randint(1, max_val)
         items = _make_items(count, image_pool)
-        vh = _grid(items) + '<div class="write-line">______</div>'
+        vh = _grid(items) + '<div class="answer-row"><span class="answer-box"></span></div>'
         probs.append(Problem(i, "", str(count), visual_html=vh))
     return probs
 
@@ -139,17 +168,20 @@ def _counting_dots(n, max_val, image_pool):
     probs = []
     for i in range(1, n + 1):
         count = random.randint(1, max_val)
-        dots = "".join('<span style="display:inline-block;width:14px;height:14px;'
-                       'background:#2c5aa0;border-radius:50%;margin:2px;"></span>'
-                       for _ in range(count))
-        vh = f'<div style="padding:3px 0;">{dots}</div><div class="write-line">______</div>'
+        dots = "".join(
+            '<span style="display:inline-block;width:14px;height:14px;'
+            'background:#2c5aa0;border-radius:50%;margin:2px;"></span>'
+            for _ in range(count)
+        )
+        vh = (f'<div style="padding:3px 0;">{dots}</div>'
+              '<div class="answer-row"><span class="answer-box"></span></div>')
         probs.append(Problem(i, "", str(count), visual_html=vh))
     return probs
 
 
-# =========================================================
-# NUMBER BONDS STYLES
-# =========================================================
+# ============================================================
+# NUMBER BONDS
+# ============================================================
 def _nb_pictures(n, image_pool):
     probs = []
     for i in range(1, n + 1):
@@ -183,15 +215,18 @@ def _nb_simple(n):
     return probs
 
 
-# =========================================================
-# ADDITION STYLES
-# =========================================================
+# ============================================================
+# ADDITION
+# ============================================================
 def _add_pictures(n, max_sum, image_pool):
     pairs = [(a, b) for a in range(1, max_sum) for b in range(1, max_sum - a + 1) if a + b <= max_sum]
     picked = _sample(pairs, n)
     probs = []
     for i, (a, b) in enumerate(picked, 1):
-        vh = _add_col_html(a, b, image_pool)
+        if a + b <= 10:
+            vh = _add_col_html(a, b, image_pool)
+        else:
+            vh = _add_tf_html(a, b)
         probs.append(Problem(i, "", str(a + b), visual_html=vh))
     return probs
 
@@ -215,9 +250,9 @@ def _add_simple(n, max_sum):
     return probs
 
 
-# =========================================================
-# SUBTRACTION STYLES
-# =========================================================
+# ============================================================
+# SUBTRACTION
+# ============================================================
 def _sub_pictures(n, max_val, image_pool):
     pairs = [(a, b) for a in range(2, max_val + 1) for b in range(1, a)]
     picked = _sample(pairs, n)
@@ -226,7 +261,7 @@ def _sub_pictures(n, max_val, image_pool):
         crossed = set(range(a - b, a))
         items = _make_items(a, image_pool, crossed_indices=crossed)
         vh = ('<div class="sub-eq">'
-              f'{a} − {b} = <span class="ans-box" style="display:inline-block;vertical-align:middle;margin-left:4px;margin-bottom:0;"></span>'
+              f'{a} − {b} = <span class="answer-box" style="margin-left:4px;"></span>'
               '</div>'
               f'<div class="sub-grid">{"".join(items)}</div>')
         probs.append(Problem(i, "", str(a - b), visual_html=vh))
@@ -252,10 +287,12 @@ def _sub_simple(n, max_val):
     return probs
 
 
-# =========================================================
-# COMPARE STYLES
-# =========================================================
+# ============================================================
+# COMPARE
+# ============================================================
 def _cmp_pictures(n, max_val, image_pool):
+    if max_val > 10:
+        return _cmp_line(n, max_val)
     pairs = [(a, b) for a in range(1, max_val + 1) for b in range(1, max_val + 1)]
     picked = _sample(pairs, n)
     if n >= 6 and not any(a == b for a, b in picked):
@@ -297,9 +334,9 @@ def _cmp_simple(n, max_val):
     return probs
 
 
-# =========================================================
-# PATTERNS STYLES
-# =========================================================
+# ============================================================
+# PATTERNS
+# ============================================================
 def _pat_shapes(n, level):
     probs = []
     for i in range(1, n + 1):
@@ -314,7 +351,10 @@ def _pat_shapes(n, level):
             nxt = (s2, c2)
         items = [_icon_span(sh, col) for sh, col in seq]
         vh = '<div class="pattern-row">' + "".join(items) + '<span class="pattern-blank"></span></div>'
-        ans_html = f'<span style="display:inline-block;width:22px;height:22px;vertical-align:middle;">{_icon_svg(nxt[0], nxt[1])}</span>'
+        ans_html = (
+            '<span style="display:inline-block;width:22px;height:22px;vertical-align:middle;">'
+            f'{_icon_svg(nxt[0], nxt[1])}</span>'
+        )
         probs.append(Problem(i, "", SHAPE_NAMES.get(nxt[0], nxt[0]), visual_html=vh, answer_html=ans_html))
     return probs
 
@@ -353,9 +393,9 @@ def _pat_numbers(n, level):
     return probs
 
 
-# =========================================================
-# SHAPES STYLES
-# =========================================================
+# ============================================================
+# SHAPES
+# ============================================================
 def _shapes_identify(n, image_pool):
     probs = []
     for i in range(1, n + 1):
@@ -375,9 +415,9 @@ def _shapes_sides(n, image_pool):
     return probs
 
 
-# =========================================================
-# MULTIPLICATION STYLES
-# =========================================================
+# ============================================================
+# MULTIPLICATION / DIVISION
+# ============================================================
 def _mult_array(n, image_pool):
     probs = []
     for i in range(1, n + 1):
@@ -421,9 +461,9 @@ def _div_long(n, image_pool):
     return probs
 
 
-# =========================================================
-# PLACE VALUE STYLES
-# =========================================================
+# ============================================================
+# PLACE VALUE
+# ============================================================
 def _pv_blocks(n, level, image_pool):
     probs = []
     for i in range(1, n + 1):
@@ -453,9 +493,9 @@ def _pv_digits(n, level, image_pool):
     return probs
 
 
-# =========================================================
-# TIME STYLES
-# =========================================================
+# ============================================================
+# TIME
+# ============================================================
 def _time_analog(n, level, image_pool):
     probs = []
     for i in range(1, n + 1):
@@ -479,9 +519,9 @@ def _time_elapsed(n, level, image_pool):
     return probs
 
 
-# =========================================================
-# FRACTIONS STYLES
-# =========================================================
+# ============================================================
+# FRACTIONS
+# ============================================================
 def _frac_circle(n, level, image_pool):
     probs = []
     for i in range(1, n + 1):
@@ -523,9 +563,9 @@ def _frac_ops(n, level, image_pool):
     return probs
 
 
-# =========================================================
-# DECIMALS / MONEY / AREA / ANGLES / FACTORS / VOLUME / WORD
-# =========================================================
+# ============================================================
+# DECIMALS / MONEY / AREA / ANGLES / FACTORS / VOLUME
+# ============================================================
 def _decimals(n, image_pool):
     probs = []
     for i in range(1, n + 1):
@@ -556,9 +596,9 @@ def _area_diagram(n, image_pool):
         w, h = random.randint(2, 12), random.randint(2, 12)
         svg = _rect_svg(w, h)
         if random.random() < 0.5:
-            probs.append(Problem(i, f"Area = ______ sq units", str(w * h), svg=svg))
+            probs.append(Problem(i, "Area = ______ sq units", str(w * h), svg=svg))
         else:
-            probs.append(Problem(i, f"Perimeter = ______ units", str(2 * (w + h)), svg=svg))
+            probs.append(Problem(i, "Perimeter = ______ units", str(2 * (w + h)), svg=svg))
     return probs
 
 
@@ -588,9 +628,9 @@ def _factors(n, image_pool):
         num = random.choice([12, 16, 18, 20, 24, 30, 36, 40, 48])
         factors = [j for j in range(1, num + 1) if num % j == 0]
         if random.random() < 0.5:
-            probs.append(Problem(i, f"How many factors does {num} have?", str(len(factors))))
+            probs.append(Problem(i, f"How many factors does {num} have? ______", str(len(factors))))
         else:
-            probs.append(Problem(i, f"List all factors of {num}:", ", ".join(map(str, factors))))
+            probs.append(Problem(i, f"List all factors of {num}: ______", ", ".join(map(str, factors))))
     return probs
 
 
@@ -614,19 +654,22 @@ def _wp_bar(n, level, image_pool):
     probs = []
     for i in range(1, n + 1):
         name, item, place = random.choice(NAMES), random.choice(ITEMS), random.choice(PLACES)
-        kind = random.choice(["add", "sub"]) if level in ("Pre-K", "K", "1", "2") else random.choice(["add", "sub", "mul"])
+        kind = (random.choice(["add", "sub"]) if level in ("Pre-K", "K", "1", "2")
+                else random.choice(["add", "sub", "mul"]))
         if kind == "add":
             a, b = random.randint(3, 20), random.randint(2, 15)
-            q = f"{name} has {a} {item}. {name} gets {b} more at the {place}. How many {item} does {name} have now?"
+            q = (f"{name} has {a} {item}. {name} gets {b} more at the {place}. "
+                 f"How many {item} does {name} have now? ______")
             ans = a + b
         elif kind == "sub":
             a = random.randint(10, 30)
             b = random.randint(2, a - 2)
-            q = f"{name} had {a} {item}. {name} gave {b} {item} to a friend. How many are left?"
+            q = (f"{name} had {a} {item}. {name} gave {b} {item} to a friend. "
+                 f"How many are left? ______")
             ans = a - b
         else:
             a, b = random.randint(2, 6), random.randint(2, 6)
-            q = f"{name} has {a} bags. Each bag has {b} {item}. How many {item} in all?"
+            q = f"{name} has {a} bags. Each bag has {b} {item}. How many {item} in all? ______"
             ans = a * b
         deco = random.choice(image_pool) if image_pool else None
         probs.append(Problem(i, q, str(ans), decorative_img=deco))
@@ -634,41 +677,40 @@ def _wp_bar(n, level, image_pool):
 
 
 def _wp_plain(n, level, image_pool):
-    probs = _wp_bar(n, level, None)
-    return probs
+    return _wp_bar(n, level, None)
 
 
-# =========================================================
+# ============================================================
 # REGISTRY: topic → {style → function}
-# =========================================================
+# ============================================================
 def _registry():
     return {
         # ---------- COUNTING ----------
         "Counting to 10": {
-            "Ten Frame": lambda n, l, ip: _counting_ten_frame(n, 10, ip),
+            "Ten Frame":      lambda n, l, ip: _counting_ten_frame(n, 10, ip),
             "Clipart Images": lambda n, l, ip: _counting_clipart(n, 10, ip),
-            "Simple Dots": lambda n, l, ip: _counting_dots(n, 10, ip),
+            "Simple Dots":    lambda n, l, ip: _counting_dots(n, 10, ip),
         },
         "Counting to 20": {
-            "Ten Frame": lambda n, l, ip: _counting_ten_frame(n, 20, ip),
+            "Ten Frame":      lambda n, l, ip: _counting_ten_frame(n, 20, ip),
             "Clipart Images": lambda n, l, ip: _counting_clipart(n, 20, ip),
-            "Simple Dots": lambda n, l, ip: _counting_dots(n, 20, ip),
+            "Simple Dots":    lambda n, l, ip: _counting_dots(n, 20, ip),
         },
         # ---------- NUMBER BONDS ----------
         "Number Bonds": {
             "Pictures (Ten Frame)": lambda n, l, ip: _nb_pictures(n, ip),
-            "Number Line": lambda n, l, ip: _nb_line(n),
-            "Simple Equation": lambda n, l, ip: _nb_simple(n),
+            "Number Line":          lambda n, l, ip: _nb_line(n),
+            "Simple Equation":      lambda n, l, ip: _nb_simple(n),
         },
         # ---------- ADDITION ----------
         "Addition within 5": {
-            "Pictures": lambda n, l, ip: _add_pictures(n, 5, ip),
-            "Number Line": lambda n, l, ip: _add_line(n, 5),
+            "Pictures":        lambda n, l, ip: _add_pictures(n, 5, ip),
+            "Number Line":     lambda n, l, ip: _add_line(n, 5),
             "Simple Equation": lambda n, l, ip: _add_simple(n, 5),
         },
         "Addition within 20": {
-            "Pictures": lambda n, l, ip: _add_pictures(n, 20, ip),
-            "Number Line": lambda n, l, ip: _add_line(n, 20),
+            "Pictures":        lambda n, l, ip: _add_pictures(n, 20, ip),
+            "Number Line":     lambda n, l, ip: _add_line(n, 20),
             "Simple Equation": lambda n, l, ip: _add_simple(n, 20),
         },
         "Addition within 100": {
@@ -677,41 +719,42 @@ def _registry():
         # ---------- SUBTRACTION ----------
         "Subtraction within 5": {
             "Cross Out Pictures": lambda n, l, ip: _sub_pictures(n, 5, ip),
-            "Number Line": lambda n, l, ip: _sub_line(n, 5),
-            "Simple Equation": lambda n, l, ip: _sub_simple(n, 5),
+            "Number Line":        lambda n, l, ip: _sub_line(n, 5),
+            "Simple Equation":    lambda n, l, ip: _sub_simple(n, 5),
         },
         "Subtraction within 20": {
-            "Cross Out Pictures": lambda n, l, ip: _sub_pictures(n, 20, ip),
-            "Number Line": lambda n, l, ip: _sub_line(n, 20),
-            "Simple Equation": lambda n, l, ip: _sub_simple(n, 20),
+            # Cap pictures at 10 for readability (larger numbers use Number Line)
+            "Cross Out Pictures": lambda n, l, ip: _sub_pictures(n, 10, ip),
+            "Number Line":        lambda n, l, ip: _sub_line(n, 20),
+            "Simple Equation":    lambda n, l, ip: _sub_simple(n, 20),
         },
         "Subtraction within 100": {
             "Simple Equation": lambda n, l, ip: _sub_simple(n, 100),
         },
         # ---------- COMPARE ----------
         "Compare Numbers": {
-            "Pictures in Boxes": lambda n, l, ip: _cmp_pictures(n, 5 if l in ("Pre-K",) else (10 if l == "K" else 20), ip),
-            "Number Line": lambda n, l, ip: _cmp_line(n, 5 if l in ("Pre-K",) else (10 if l == "K" else 20)),
-            "Simple Symbols": lambda n, l, ip: _cmp_simple(n, 5 if l in ("Pre-K",) else (10 if l == "K" else 20)),
+            "Pictures in Boxes": lambda n, l, ip: _cmp_pictures(n, 10, ip),
+            "Number Line":       lambda n, l, ip: _cmp_line(n, 5 if l == "Pre-K" else (10 if l == "K" else 20)),
+            "Simple Symbols":    lambda n, l, ip: _cmp_simple(n, 5 if l == "Pre-K" else (10 if l == "K" else 20)),
         },
         # ---------- PATTERNS ----------
         "Patterns": {
-            "Shape Patterns": lambda n, l, ip: _pat_shapes(n, l),
-            "Image Patterns": lambda n, l, ip: _pat_images(n, l, ip),
+            "Shape Patterns":  lambda n, l, ip: _pat_shapes(n, l),
+            "Image Patterns":  lambda n, l, ip: _pat_images(n, l, ip),
             "Number Patterns": lambda n, l, ip: _pat_numbers(n, l),
         },
         # ---------- SHAPES ----------
         "Shapes": {
             "Identify Shape": lambda n, l, ip: _shapes_identify(n, ip),
-            "Count Sides": lambda n, l, ip: _shapes_sides(n, ip),
+            "Count Sides":    lambda n, l, ip: _shapes_sides(n, ip),
         },
         # ---------- MULTIPLICATION / DIVISION ----------
         "Multiplication (Arrays)": {
-            "Array Grid": lambda n, l, ip: _mult_array(n, ip),
+            "Array Grid":      lambda n, l, ip: _mult_array(n, ip),
             "Simple Equation": lambda n, l, ip: _mult_simple(n, ip),
         },
         "Multiplication": {
-            "Array Grid": lambda n, l, ip: _mult_array(n, ip),
+            "Array Grid":      lambda n, l, ip: _mult_array(n, ip),
             "Simple Equation": lambda n, l, ip: _mult_simple(n, ip),
         },
         "Multiplication (2-digit)": {
@@ -726,7 +769,7 @@ def _registry():
         # ---------- PLACE VALUE ----------
         "Place Value": {
             "Base Ten Blocks": lambda n, l, ip: _pv_blocks(n, l, ip),
-            "Expanded Form": lambda n, l, ip: _pv_digits(n, l, ip),
+            "Expanded Form":   lambda n, l, ip: _pv_digits(n, l, ip),
         },
         # ---------- TIME ----------
         "Telling Time": {
@@ -736,34 +779,34 @@ def _registry():
         # ---------- FRACTIONS ----------
         "Fractions": {
             "Circle Model": lambda n, l, ip: _frac_circle(n, l, ip),
-            "Bar Model": lambda n, l, ip: _frac_bar(n, l, ip),
+            "Bar Model":    lambda n, l, ip: _frac_bar(n, l, ip),
         },
         "Fraction Operations": {
             "Simple Equation": lambda n, l, ip: _frac_ops(n, l, ip),
         },
         # ---------- DECIMALS / MONEY / AREA / ANGLES / FACTORS / VOLUME ----------
-        "Decimals": {"Simple Equation": lambda n, l, ip: _decimals(n, ip)},
-        "Decimal Operations": {"Simple Equation": lambda n, l, ip: _decimals(n, ip)},
-        "Money": {"Simple Addition": lambda n, l, ip: _money(n, ip)},
+        "Decimals":            {"Simple Equation": lambda n, l, ip: _decimals(n, ip)},
+        "Decimal Operations":  {"Simple Equation": lambda n, l, ip: _decimals(n, ip)},
+        "Money":               {"Simple Addition": lambda n, l, ip: _money(n, ip)},
         "Area & Perimeter": {
             "Rectangle Diagram": lambda n, l, ip: _area_diagram(n, ip),
-            "Simple Text": lambda n, l, ip: _area_simple(n, ip),
+            "Simple Text":       lambda n, l, ip: _area_simple(n, ip),
         },
-        "Angles": {"Simple Text": lambda n, l, ip: _angles(n, ip)},
+        "Angles":              {"Simple Text": lambda n, l, ip: _angles(n, ip)},
         "Factors & Multiples": {"Simple Text": lambda n, l, ip: _factors(n, ip)},
         "Order of Operations": {"Simple Equation": lambda n, l, ip: _order_ops(n, ip)},
-        "Volume": {"Simple Text": lambda n, l, ip: _volume(n, ip)},
+        "Volume":              {"Simple Text": lambda n, l, ip: _volume(n, ip)},
         # ---------- WORD PROBLEMS ----------
         "Word Problems": {
             "With Clipart": lambda n, l, ip: _wp_bar(n, l, ip),
-            "Plain Text": lambda n, l, ip: _wp_plain(n, l, ip),
+            "Plain Text":   lambda n, l, ip: _wp_plain(n, l, ip),
         },
     }
 
 
-# =========================================================
-# GRADE → TOPICS mapping
-# =========================================================
+# ============================================================
+# GRADE → TOPICS mapping (US Common Core aligned)
+# ============================================================
 GRADES = ["Pre-K", "K", "1", "2", "3", "4", "5"]
 
 TOPIC_MAP = {
@@ -777,39 +820,42 @@ TOPIC_MAP = {
 }
 
 DIRECTIONS = {
-    "Counting to 10": "Count and write the number on the line.",
-    "Counting to 20": "Count and write the number on the line.",
-    "Number Bonds": "Find the missing number.",
-    "Addition within 5": "Add. Write the answer in the box or on the line.",
-    "Addition within 20": "Add. Use the number line if it helps.",
-    "Addition within 100": "Add. Write your answer on the line.",
-    "Subtraction within 5": "Cross out to subtract. Write the answer in the box.",
-    "Subtraction within 20": "Subtract. Use the number line if it helps.",
-    "Subtraction within 100": "Subtract. Write your answer on the line.",
-    "Compare Numbers": "Compare. Write >, <, or = in the box.",
-    "Patterns": "What comes next? Draw or write in the box.",
-    "Shapes": "Look at each shape. Answer on the line.",
+    "Counting to 10":          "Count and write the number in the box.",
+    "Counting to 20":          "Count and write the number in the box.",
+    "Number Bonds":            "Find the missing number. Write it in the box.",
+    "Addition within 5":       "Add. Write the answer in the box.",
+    "Addition within 20":      "Add. Write the answer in the box.",
+    "Addition within 100":     "Add. Write your answer in the box.",
+    "Subtraction within 5":    "Cross out to subtract. Write the answer in the box.",
+    "Subtraction within 20":   "Subtract. Write the answer in the box.",
+    "Subtraction within 100":  "Subtract. Write your answer in the box.",
+    "Compare Numbers":         "Compare. Write >, <, or = in the box.",
+    "Patterns":                "What comes next? Draw or write in the box.",
+    "Shapes":                  "Look at each shape. Answer in the box.",
     "Multiplication (Arrays)": "Find each product. Use the array if shown.",
-    "Multiplication": "Find each product.",
-    "Multiplication (2-digit)": "Find each product. Show your work.",
-    "Division": "Find each quotient.",
-    "Division (long)": "Find each quotient. Show your work.",
-    "Place Value": "Read each number. Write the answer on the line.",
-    "Telling Time": "Write the time on the line.",
-    "Fractions": "Write the fraction shown on the line.",
-    "Fraction Operations": "Solve each fraction problem.",
-    "Decimals": "Solve each decimal problem.",
-    "Decimal Operations": "Solve each decimal problem.",
-    "Money": "Add the amounts. Write the total on the line.",
-    "Area & Perimeter": "Find the area or perimeter.",
-    "Angles": "Classify each angle.",
-    "Factors & Multiples": "Find all factors.",
-    "Order of Operations": "Solve using the correct order.",
-    "Volume": "Find the volume.",
-    "Word Problems": "Read each problem. Show your work.",
+    "Multiplication":          "Find each product. Write the answer in the box.",
+    "Multiplication (2-digit)":"Find each product. Show your work.",
+    "Division":                "Find each quotient. Write the answer in the box.",
+    "Division (long)":         "Find each quotient. Show your work.",
+    "Place Value":             "Read each number. Write the answer in the box.",
+    "Telling Time":            "Write the time in the box.",
+    "Fractions":               "Write the fraction shown in the box.",
+    "Fraction Operations":     "Solve each fraction problem. Write the answer in the box.",
+    "Decimals":                "Solve each decimal problem. Write the answer in the box.",
+    "Decimal Operations":      "Solve each decimal problem. Write the answer in the box.",
+    "Money":                   "Add the amounts. Write the total in the box.",
+    "Area & Perimeter":        "Find the area or perimeter. Write the answer in the box.",
+    "Angles":                  "Classify each angle. Write the answer in the box.",
+    "Factors & Multiples":     "Find all factors. Write the answer in the box.",
+    "Order of Operations":     "Solve using the correct order. Write the answer in the box.",
+    "Volume":                  "Find the volume. Write the answer in the box.",
+    "Word Problems":           "Read each problem. Show your work. Write the answer in the box.",
 }
 
 
+# ============================================================
+# Public API
+# ============================================================
 def get_grades():
     return GRADES
 
