@@ -35,6 +35,7 @@
     line-height: 1.28;
   }
 
+  /* ===== FLEXBOX FULL-PAGE FRAME ===== */
   .page-frame {
     {{ border_css | safe }}
     padding: 8px !important;
@@ -116,39 +117,33 @@
   }
   .directions strong { color: {{ theme.primary }}; }
 
-  /* ===== FLEX COLUMNS ===== */
+  /* ===== FLEXBOX COLUMNS fill remaining height ===== */
   .problems-wrap {
     flex: 1 1 auto;
     display: flex;
     flex-direction: row;
     gap: 8px;
     min-height: 0;
-    width: 100%;
-    max-width: 100%;
   }
   .problem-col {
     flex: 1 1 0;
-    width: 0;
     min-width: 0;
     display: flex;
     flex-direction: column;
     justify-content: space-between;
-    padding: 0 4px;
-    box-sizing: border-box;
-    overflow: visible;
+    padding: 0 5px;
   }
   .problem-col:first-child { padding-left: 0; }
   .problem-col:last-child  { padding-right: 0; }
   .problem-col + .problem-col { border-left: 1px dashed #d6d6d6; }
 
+  /* ★ FIX #1: กัน flex บีบ .problem ลง → content ไม่ทับ */
   .problem {
     width: 100%;
-    max-width: 100%;
-    min-width: 0;
     flex-shrink: 0;
-    padding-bottom: 2px;
   }
 
+  /* ===== Circled numbers ===== */
   .q-row {
     position: relative;
     padding-left: 2.65em;
@@ -193,55 +188,29 @@
   }
   .answer-row { margin: 3px 0 1px 4px; }
 
-  /* Pattern row: shrink items slightly so 6+blank fit in narrow column */
   .pattern-row {
     display: flex;
     align-items: center;
-    gap: 3px;
+    gap: 4px;
     flex-wrap: nowrap;
     margin: 2px 0 1px 0;
   }
-  .pattern-row .img-wrap,
-  .pattern-row .pattern-blank {
-    width: {{ (layout.img_size * 0.82) | int }}px;
-    height: {{ (layout.img_size * 0.82) | int }}px;
-  }
   .pattern-blank {
+    width: {{ layout.img_size }}px;
+    height: {{ layout.img_size }}px;
     border: 2px solid #334155;
     border-radius: 4px;
     background: #fff;
     flex-shrink: 0;
   }
 
-  /* Visual HTML */
-  .visual-html {
-    margin: 2px 0 1px 0;
-    width: 100%;
-    max-width: 100%;
-    min-width: 0;
-  }
-  .visual-html svg {
-    width: 100%;
-    max-width: 100%;
-    height: auto;
-    display: block;
-    margin: 0 auto;
-  }
+  .visual-html { margin: 2px 0 1px 0; }
 
-  /* Ten-frame wrapper */
-  .tf-wrap {
-    display: block;
-    width: 100%;
-    max-width: {{ (layout.img_size * 3.2) | int }}px;
-    margin: 2px auto 0 auto;
-    text-align: center;
-  }
-  .tf-wrap svg {
-    width: 100%;
-    max-width: 100%;
+  /* ★ FIX #2: !important บังคับให้ SVG (เช่น number line 480px) หดพอดีคอลัมน์ */
+  .visual-html svg {
+    max-width: 100% !important;
     height: auto;
     display: block;
-    margin: 0 auto;
   }
 
   .img-grid {
@@ -249,16 +218,13 @@
     flex-wrap: wrap;
     gap: 2px;
     align-items: center;
-    justify-content: center;
-    max-width: 100%;
-    margin: 0 auto;
+    max-width: {{ layout.img_size * 5 + 12 }}px;
   }
   .group-grid {
     display: flex;
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
     justify-content: center;
     gap: 2px;
-    max-width: 100%;
   }
   .img-wrap {
     position: relative;
@@ -284,19 +250,16 @@
   .math-row {
     display: flex;
     align-items: flex-end;
-    justify-content: center;
     gap: 3px;
     margin-top: 2px;
-    width: 100%;
-    max-width: 100%;
+    flex-wrap: nowrap;
   }
   .math-col {
     display: flex;
     flex-direction: column;
     align-items: center;
     justify-content: flex-end;
-    flex: 1 1 0;
-    min-width: 0;
+    flex: 0 0 auto;
   }
   .math-num {
     font-weight: 800;
@@ -308,11 +271,7 @@
     font-weight: 800;
     font-size: {{ layout.font_size + 2 }}pt;
     padding-bottom: {{ layout.img_size * 0.18 }}px;
-    flex: 0 0 auto;
-  }
-  .math-row > .answer-box {
-    flex: 0 0 auto;
-    align-self: flex-end;
+    flex-shrink: 0;
   }
 
   .sub-eq {
@@ -324,8 +283,7 @@
     display: flex;
     flex-wrap: wrap;
     gap: 2px;
-    justify-content: center;
-    max-width: 100%;
+    max-width: {{ layout.img_size * 5 + 12 }}px;
   }
 
   .compare-row {
@@ -333,17 +291,15 @@
     align-items: stretch;
     gap: 4px;
     margin-top: 2px;
-    width: 100%;
-    max-width: 100%;
   }
   .compare-box {
-    flex: 1 1 0;
-    min-width: 0;
+    flex: 1;
     border: 1.5px solid #94a3b8;
     border-radius: 7px;
     padding: 3px 4px;
     text-align: center;
     background: #fff;
+    min-width: 0;
   }
   .compare-num {
     font-weight: 800;
@@ -355,18 +311,20 @@
   .compare-box .img-grid {
     margin: 0 auto;
     justify-content: center;
-    max-width: 100%;
+    max-width: {{ layout.img_size * 5 + 10 }}px;
   }
   .compare-blank {
-    flex: 0 0 32px;
+    flex: 0 0 34px;
     align-self: center;
-    height: 28px;
+    height: 30px;
     border: 2.5px solid #334155;
     border-radius: 5px;
     background: #fff;
   }
 
   .work-space { height: {{ layout.work_space }}px; }
+  .tf-wrap { display: inline-block; }
+  .tf-wrap svg { max-height: {{ layout.img_size * 2.2 }}px; height: auto; display: block; }
 </style>
 </head>
 <body>
