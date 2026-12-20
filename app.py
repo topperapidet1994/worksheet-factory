@@ -1,7 +1,10 @@
 """
-app.py — Worksheet Factory v8 (Full)
-- Auto-fit binary search [0.35, 1.45]
-- force_max_scale: visual-heavy topics with n>=10 cap at 0.85 to prevent overflow
+app.py — Worksheet Factory v9 (Full)
+- max_pages (1-100) — auto-fit within max page cap
+- Native CSS page numbers (Page X of Y) + running header on page 2+
+- PDF metadata (title, author, subject)
+- Custom footer / store branding
+- Preview grid for multi-page
 """
 import io
 import json
@@ -118,7 +121,7 @@ def render_pdf(template_name: str, ctx_json: str) -> bytes:
     return HTML(string=html, base_url=".").write_pdf()
 
 
-def all_pages_png(pdf_bytes: bytes, dpi: int = 110):
+def all_pages_png(pdf_bytes: bytes, dpi: int = 100):
     doc = _pdfmod.open(stream=pdf_bytes, filetype="pdf")
     return [doc[i].get_pixmap(dpi=dpi).tobytes("png") for i in range(doc.page_count)]
 
@@ -126,6 +129,20 @@ def all_pages_png(pdf_bytes: bytes, dpi: int = 110):
 def pdf_page_count(pdf_bytes: bytes) -> int:
     doc = _pdfmod.open(stream=pdf_bytes, filetype="pdf")
     return doc.page_count
+
+
+def add_pdf_metadata(pdf_bytes: bytes, title: str, author: str, subject: str) -> bytes:
+    doc = _pdfmod.open(stream=pdf_bytes, filetype="pdf")
+    doc.set_metadata({
+        "title": title,
+        "author": author,
+        "subject": subject,
+        "creator": "Worksheet Factory",
+        "producer": "Worksheet Factory",
+    })
+    result = doc.tobytes()
+    doc.close()
+    return result
 
 
 @st.cache_data(show_spinner=False, ttl=300)
@@ -159,22 +176,31 @@ def cached_data_uri(url: str):
         return None
 
 
-def render_worksheet_auto_fit(topic, style, n, grade, theme, layout_base,
-                               border_css, base_meta, image_pool, seed):
+# ============================================================
+# Auto-fit engine (works with max_pages cap)
+# ============================================================
+def render_multipage(topic, style, n, grade, theme, layout_base, border_css,
+                     base_meta, image_pool, seed, max_pages):
+    """
+    Render worksheet + answer key, auto-fitting so total pages ≤ max_pages.
+    - Natural page count at scale 1.0
+    - If > max_pages: shrink (min scale 0.35)
+    - If == 1 page (max_pages == 1) and scale can grow: grow up to 1.45
+    Returns: (worksheet_pdf, answer_pdf, layout_used, scale_used, page_count)
+    """
     problems = generators.generate(
         topic=topic, style=style, n=n, grade=grade, seed=seed, image_pool=image_pool
     )
     problems_dicts = [p.__dict__ for p in problems]
 
+    # Workspace for text-only problems (fill page naturally)
     has_visual = any(p.visual_html or p.svg for p in problems)
+    base_ws = 0
     if not has_visual:
         base_ws = 52 if int(n) <= 12 else 24
-    else:
-        base_ws = 0
     if topic == "Word Problems":
         base_ws = 70
 
-    # Safety: for visual-heavy problems with many items, cap max grow scale
     FORCE_SAFE_TOPICS = {
         "Counting to 10", "Counting to 20", "Number Bonds",
         "Addition within 5", "Addition within 20",
@@ -206,61 +232,82 @@ def render_worksheet_auto_fit(topic, style, n, grade, theme, layout_base,
         ctx_json = json.dumps(ctx, ensure_ascii=False)
         return render_pdf("worksheet.html", ctx_json), ctx
 
-    # Step 1: test scale 1.0
     pdf0, ctx0 = _render(1.0)
     pages0 = pdf_page_count(pdf0)
 
-    if pages0 == 1:
-        # Try to GROW to fill page (capped by force_max_scale)
+    if pages0 > max_pages:
+        # SHRINK
+        lo, hi = 0.35, 1.0
+        best = None
+        for _ in range(6):
+            mid = (lo + hi) / 2
+            pdf_try, ctx_try = _render(mid)
+            if pdf_page_count(pdf_try) <= max_pages:
+                best = (pdf_try, ctx_try, mid)
+                lo = mid
+            else:
+                hi = mid
+        if best is None:
+            pdf, ctx = _render(0.35)
+            scale_used = 0.35
+        else:
+            pdf, ctx, scale_used = best
+    elif max_pages == 1 and pages0 == 1:
+        # GROW to fill 1 page
         lo, hi = 1.0, force_max_scale
-        best_pdf, best_ctx, best_scale = pdf0, ctx0, 1.0
+        best = (pdf0, ctx0, 1.0)
         if force_max_scale > 1.0:
             for _ in range(4):
                 mid = (lo + hi) / 2
                 pdf_try, ctx_try = _render(mid)
                 if pdf_page_count(pdf_try) == 1:
-                    best_pdf, best_ctx, best_scale = pdf_try, ctx_try, mid
+                    best = (pdf_try, ctx_try, mid)
                     lo = mid
                 else:
                     hi = mid
-        pdf, ctx, scale = best_pdf, best_ctx, best_scale
+        pdf, ctx, scale_used = best
     else:
-        # SHRINK to fit 1 page (min 0.35)
+        pdf, ctx, scale_used = pdf0, ctx0, 1.0
+
+    ws_pages = pdf_page_count(pdf)
+
+    # Answer key — try to fit within max_pages (usually fits in 1)
+    def _render_ak(scale):
+        layout = dict(layout_base)
+        layout["font_size"] = round(layout_base["font_size"] * scale, 2)
+        th = dict(theme)
+        th["title_size"] = round(theme["title_size"] * scale, 1)
+        ak_ctx = {
+            "problems": problems_dicts,
+            "theme": th,
+            "layout": layout,
+            "border_css": border_css,
+            "meta": base_meta,
+        }
+        return render_pdf("answer_key.html", json.dumps(ak_ctx, ensure_ascii=False))
+
+    ak_pdf = _render_ak(1.0)
+    if pdf_page_count(ak_pdf) > max_pages:
         lo, hi = 0.35, 1.0
-        best_pdf, best_ctx, best_scale = None, None, None
-        for _ in range(5):
+        best_ak = None
+        for _ in range(6):
             mid = (lo + hi) / 2
-            pdf_try, ctx_try = _render(mid)
-            if pdf_page_count(pdf_try) == 1:
-                best_pdf, best_ctx, best_scale = pdf_try, ctx_try, mid
+            ak_try = _render_ak(mid)
+            if pdf_page_count(ak_try) <= max_pages:
+                best_ak = ak_try
                 lo = mid
             else:
                 hi = mid
-        if best_pdf is None:
-            pdf, ctx = _render(0.35)
-            scale = 0.35
-        else:
-            pdf, ctx, scale = best_pdf, best_ctx, best_scale
+        ak_pdf = best_ak if best_ak else _render_ak(0.35)
 
-    # Answer key (compact, unscaled)
-    ak_ctx = {
-        "problems": problems_dicts,
-        "theme": dict(theme),
-        "layout": dict(layout_base),
-        "border_css": border_css,
-        "meta": base_meta,
-    }
-    ak_json = json.dumps(ak_ctx, ensure_ascii=False)
-    answer_pdf = render_pdf("answer_key.html", ak_json)
-
-    return pdf, answer_pdf, ctx["layout"], scale
+    return pdf, ak_pdf, ctx["layout"], scale_used, ws_pages
 
 
 # ============================================================
 # UI
 # ============================================================
 st.title("📝 Worksheet Factory")
-st.caption("US Common Core–aligned K–5 worksheets · Auto-fits to EXACTLY 1 page · Answer boxes.")
+st.caption("US Common Core–aligned K–5 worksheets · Auto-fit up to 100 pages · Professional PDF output")
 
 st.markdown("##### ⚙️ Settings")
 
@@ -268,7 +315,8 @@ grades = generators.get_grades()
 if "grade" not in st.session_state:
     st.session_state.grade = "2"
 
-r1c1, r1c2, r1c3, r1c4, r1c5, r1c6 = st.columns([1.0, 1.9, 1.8, 1.3, 1.3, 1.0])
+# Row 1: Grade, Topic, Style, Theme, Layout, Problems, Max Pages
+r1c1, r1c2, r1c3, r1c4, r1c5, r1c6, r1c7 = st.columns([1.0, 1.7, 1.5, 1.1, 1.1, 0.9, 0.9])
 
 with r1c1:
     grade = st.selectbox("🎓 Grade", grades, key="grade")
@@ -294,8 +342,12 @@ with r1c5:
     layout_name = st.selectbox("📐 Layout", list(LAYOUTS.keys()), key="layout")
 
 with r1c6:
-    n_problems = st.number_input("🔢 Problems", min_value=5, max_value=40, value=10, step=1, key="n_problems")
+    n_problems = st.number_input("🔢 Problems", min_value=5, max_value=500, value=10, step=1, key="n_problems")
 
+with r1c7:
+    max_pages = st.number_input("📄 Max Pages", min_value=1, max_value=100, value=1, step=1, key="max_pages")
+
+# Row 2: Font, Border, Clipart
 r2c1, r2c2, r2c3 = st.columns([2, 2, 2])
 with r2c1:
     font_name = st.selectbox("🔤 Font", list(FONTS.keys()), key="font")
@@ -303,6 +355,23 @@ with r2c2:
     border_name = st.selectbox("🖼️ Border", list(BORDERS.keys()), key="border")
 with r2c3:
     use_clipart = st.checkbox("🖼️ Use Clipart in Problems", value=False, key="use_clipart")
+
+# Row 3: Branding (footer text + store name)
+r3c1, r3c2 = st.columns([2, 2])
+with r3c1:
+    footer_text = st.text_input(
+        "✏️ Footer Text (branding)",
+        value="© Your Store · Personal & Classroom Use Only",
+        key="footer_text",
+        help="Shows on every page — use for copyright, store name, or license",
+    )
+with r3c2:
+    store_name = st.text_input(
+        "🏪 Store / Author Name (metadata)",
+        value="Worksheet Factory",
+        key="store_name",
+        help="Used in PDF metadata (Author field) and file naming",
+    )
 
 if "variant" not in st.session_state:
     st.session_state.variant = 1
@@ -320,6 +389,9 @@ with v2:
 with v3:
     st.caption(f"Variant **#{st.session_state.variant}** — Style/Theme/Font/Border changes keep same questions.")
 
+# ============================================================
+# Clipart Library
+# ============================================================
 selected_clipart_uris = []
 storage = get_storage()
 if "clipart_picks" not in st.session_state:
@@ -387,6 +459,9 @@ with st.expander("🖼️ Clipart Library (GitHub) — upload & choose images", 
         else:
             st.info("ยังไม่มีหมวดหมู่ — อัปโหลดรูปแรก")
 
+# ============================================================
+# Build layout + theme
+# ============================================================
 preset = GRADE_PRESETS.get(grade, GRADE_PRESETS["K"])
 
 if layout_name == "Auto (by Grade)":
@@ -428,6 +503,7 @@ theme["title_size"] = preset["title_size"]
 
 border_css = BORDERS[border_name].format(primary=theme["primary"], accent=theme["accent_bg"])
 
+# Seed
 seed_str = f"{grade}|{topic}|{style_name}|{st.session_state.variant}|{n_problems}"
 seed = int(hashlib.md5(seed_str.encode()).hexdigest()[:8], 16)
 
@@ -437,11 +513,15 @@ base_meta = {
     "badge": f"Grade {grade}",
     "directions": generators.get_directions(topic),
     "show_student_info": True,
+    "footer_text": footer_text.strip() or "© Your Store · Personal & Classroom Use Only",
 }
 
-with st.spinner("Generating worksheet (auto-fitting 1 page)…"):
+# ============================================================
+# Generate
+# ============================================================
+with st.spinner(f"Generating worksheet (auto-fit ≤ {max_pages} page{'s' if max_pages > 1 else ''})…"):
     image_pool = selected_clipart_uris if (use_clipart and selected_clipart_uris) else None
-    worksheet_pdf, answer_pdf, used_layout, scale_used = render_worksheet_auto_fit(
+    worksheet_pdf, answer_pdf, used_layout, scale_used, ws_pages = render_multipage(
         topic=topic,
         style=style_name,
         n=int(n_problems),
@@ -452,37 +532,88 @@ with st.spinner("Generating worksheet (auto-fitting 1 page)…"):
         base_meta=base_meta,
         image_pool=image_pool,
         seed=seed,
+        max_pages=int(max_pages),
     )
 
-ws_pages = pdf_page_count(worksheet_pdf)
+    # Add PDF metadata
+    author_name = store_name.strip() or "Worksheet Factory"
+    worksheet_pdf = add_pdf_metadata(
+        worksheet_pdf,
+        title=f"{base_meta['title']} — Grade {grade}",
+        author=author_name,
+        subject=f"US Common Core Math Worksheet · Grade {grade}",
+    )
+    answer_pdf = add_pdf_metadata(
+        answer_pdf,
+        title=f"{base_meta['title']} — Answer Key — Grade {grade}",
+        author=author_name,
+        subject=f"Answer Key · Grade {grade}",
+    )
+
 ak_pages = pdf_page_count(answer_pdf)
 
+# ============================================================
+# Summary
+# ============================================================
 if scale_used >= 0.999:
-    fit_status = f"✅ Fits 1 page (scale {scale_used*100:.0f}%)"
+    fit_status = f"✅ scale {scale_used*100:.0f}%"
 else:
-    fit_status = f"⚙️ Auto-scaled to {scale_used*100:.0f}% to fit 1 page"
+    fit_status = f"⚙️ Auto-scaled to {scale_used*100:.0f}%"
 
 clipart_status = f"✅ {len(selected_clipart_uris)} imgs" if (use_clipart and selected_clipart_uris) else "—"
 
+pages_badge = f"**{ws_pages}** page{'s' if ws_pages > 1 else ''}"
+if ws_pages > int(max_pages):
+    pages_badge += " ⚠️"
+
 st.info(
     f"**{topic}** · Style: **{style_name}** · Grade **{grade}** · **{int(n_problems)}** problems · "
-    f"{fit_status} · Font: **{font_name}** · Border: **{border_name}** · Clipart: {clipart_status}"
+    f"{pages_badge} · {fit_status} · Font: **{font_name}** · Border: **{border_name}** · Clipart: {clipart_status}"
 )
 
+# ============================================================
+# Preview ALL pages (single or grid)
+# ============================================================
 tab1, tab2 = st.tabs([
     f"👁️ Worksheet — {ws_pages} page{'s' if ws_pages > 1 else ''}",
     f"🔑 Answer Key — {ak_pages} page{'s' if ak_pages > 1 else ''}",
 ])
 
 with tab1:
-    for i, png in enumerate(all_pages_png(worksheet_pdf, dpi=110), 1):
-        st.image(png, caption=(f"Page {i}" if ws_pages > 1 else ""), use_container_width=True)
+    if ws_pages == 1:
+        pngs = all_pages_png(worksheet_pdf, dpi=110)
+        st.image(pngs[0], use_container_width=True)
+    else:
+        dpi_preview = 80 if ws_pages > 6 else 90
+        pngs = all_pages_png(worksheet_pdf, dpi=dpi_preview)
+        cols_per_row = 3
+        for i in range(0, len(pngs), cols_per_row):
+            row_cols = st.columns(cols_per_row)
+            for j, col in enumerate(row_cols):
+                if i + j < len(pngs):
+                    with col:
+                        st.image(pngs[i + j], caption=f"Page {i + j + 1}", use_container_width=True)
 
 with tab2:
-    for i, png in enumerate(all_pages_png(answer_pdf, dpi=110), 1):
-        st.image(png, caption=(f"Page {i}" if ak_pages > 1 else ""), use_container_width=True)
+    if ak_pages == 1:
+        pngs = all_pages_png(answer_pdf, dpi=110)
+        st.image(pngs[0], use_container_width=True)
+    else:
+        dpi_preview = 80 if ak_pages > 6 else 90
+        pngs = all_pages_png(answer_pdf, dpi=dpi_preview)
+        cols_per_row = 3
+        for i in range(0, len(pngs), cols_per_row):
+            row_cols = st.columns(cols_per_row)
+            for j, col in enumerate(row_cols):
+                if i + j < len(pngs):
+                    with col:
+                        st.image(pngs[i + j], caption=f"Page {i + j + 1}", use_container_width=True)
 
+# ============================================================
+# Downloads
+# ============================================================
 st.subheader("⬇️ Downloads")
+
 safe_topic = topic.lower().replace(" ", "_").replace("&", "and").replace("(", "").replace(")", "")
 safe_style = style_name.lower().replace(" ", "_").replace("(", "").replace(")", "").replace("/", "")
 safe_grade = grade.lower().replace("-", "").replace(" ", "")
@@ -490,14 +621,43 @@ base = f"{safe_topic}_{safe_style}_{safe_grade}_v{st.session_state.variant:02d}"
 
 col_d1, col_d2, col_d3 = st.columns(3)
 with col_d1:
-    st.download_button("📄 Worksheet PDF", data=worksheet_pdf, file_name=f"{base}_worksheet.pdf", mime="application/pdf", use_container_width=True)
+    st.download_button(
+        "📄 Worksheet PDF",
+        data=worksheet_pdf,
+        file_name=f"{base}_worksheet.pdf",
+        mime="application/pdf",
+        use_container_width=True,
+    )
 with col_d2:
-    st.download_button("🔑 Answer Key PDF", data=answer_pdf, file_name=f"{base}_answer_key.pdf", mime="application/pdf", use_container_width=True)
+    st.download_button(
+        "🔑 Answer Key PDF",
+        data=answer_pdf,
+        file_name=f"{base}_answer_key.pdf",
+        mime="application/pdf",
+        use_container_width=True,
+    )
 with col_d3:
     zip_buf = io.BytesIO()
     with zipfile.ZipFile(zip_buf, "w", zipfile.ZIP_DEFLATED) as zf:
         zf.writestr(f"{base}_worksheet.pdf", worksheet_pdf)
         zf.writestr(f"{base}_answer_key.pdf", answer_pdf)
-    st.download_button("📦 Both (ZIP)", data=zip_buf.getvalue(), file_name=f"{base}_bundle.zip", mime="application/zip", use_container_width=True)
+    st.download_button(
+        "📦 Both (ZIP)",
+        data=zip_buf.getvalue(),
+        file_name=f"{base}_bundle.zip",
+        mime="application/zip",
+        use_container_width=True,
+    )
 
-st.caption(f"Worksheet: {len(worksheet_pdf)//1024} KB · Answer key: {len(answer_pdf)//1024} KB · Scale: {scale_used:.2f}×")
+st.caption(
+    f"Worksheet: {len(worksheet_pdf)//1024} KB ({ws_pages} pages) · "
+    f"Answer Key: {len(answer_pdf)//1024} KB ({ak_pages} pages) · "
+    f"Scale: {scale_used:.2f}×"
+)
+
+st.markdown("---")
+st.caption(
+    "💡 **Multi-page:** set **Max Pages** up to 100 + increase **Problems**. "
+    "Content auto-fits (shrinks if needed, grows to fill 1 page when Max Pages = 1). "
+    "Page 2+ uses compact running header · Page numbers appear on every page."
+)
