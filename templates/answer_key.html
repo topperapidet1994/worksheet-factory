@@ -6,150 +6,102 @@
   @import url('https://fonts.googleapis.com/css2?family=Comic+Neue:wght@400;700&family=Fredoka:wght@500;600;700&family=Nunito:wght@400;600;700;800&family=Poppins:wght@400;600;700&family=Quicksand:wght@500;600;700&family=Patrick+Hand&family=Schoolbell&family=Baloo+2:wght@500;700&display=swap');
 
   @page {
-    size: 8.5in 11in;
-    margin: 0.24in 0.24in 0.44in 0.24in;
-
-    @bottom-left {
-      content: "{{ meta.footer_text }}";
-      font-size: 7.5pt;
-      color: #888;
-      vertical-align: top;
-      padding-top: 3px;
-    }
-    @bottom-right {
-      content: "Page {{ meta.page_num }} of {{ meta.total_pages }}";
-      font-size: 8pt;
-      color: #b91c1c;
-      font-weight: 700;
-      vertical-align: top;
-      padding-top: 3px;
-    }
+    size: Letter;
+    margin: 0.42in 0.45in 0.62in 0.45in;
   }
 
   * { box-sizing: border-box; }
-  html, body {
-    margin: 0; padding: 0;
-    font-family: "{{ theme.font_family }}", "Nunito", Arial, sans-serif;
+
+  body {
+    font-family: "{{ theme.font_family }}", "Comic Neue", "Nunito", sans-serif;
     color: {{ theme.text }};
     font-size: {{ layout.font_size }}pt;
-    line-height: 1.22;
+    margin: 0;
+    line-height: 1.38;
   }
 
   .page-frame {
     {{ border_css | safe }}
-    padding: 8px !important;
-    height: 10.25in;
+    min-height: 9.85in;
     display: flex;
     flex-direction: column;
-    overflow: hidden;
   }
 
   .header {
-    flex: 0 0 auto;
     display: flex;
     justify-content: space-between;
-    align-items: center;
-    background: #fef2f2;
-    border-left: 8px solid #dc2626;
-    border-radius: 9px;
-    padding: 5px 11px;
-    margin-bottom: 5px;
-    gap: 8px;
+    align-items: flex-end;
+    border-bottom: 3.5px solid #dc2626;
+    padding-bottom: 7px;
+    margin-bottom: 10px;
+    gap: 10px;
   }
-  .header-left { flex: 1; min-width: 0; }
   .title {
-    font-size: {{ theme.title_size }}pt;
+    font-size: {{ theme.title_size | default(22) }}pt;
     font-weight: 800;
     color: #b91c1c;
-    line-height: 1.1;
+    line-height: 1.15;
   }
   .subtitle {
-    font-size: {{ [layout.font_size - 3, 8.5]|max }}pt;
+    font-size: 10pt;
     color: #7f1d1d;
-    margin-top: 1px;
-    white-space: nowrap;
+    margin-top: 2px;
   }
   .badge {
-    flex-shrink: 0;
     background: #dc2626;
-    color: #fff;
-    padding: 3px 10px;
+    color: #ffffff;
+    padding: 4px 12px;
     border-radius: 16px;
-    font-size: {{ [layout.font_size - 3, 9]|max }}pt;
+    font-size: 9.5pt;
     font-weight: 800;
     white-space: nowrap;
-    letter-spacing: 0.5px;
   }
 
   .directions {
-    flex: 0 0 auto;
     background: #fef2f2;
     border-left: 4.5px solid #dc2626;
-    padding: 4px 9px;
+    padding: 7px 12px;
     border-radius: 4px;
-    margin-bottom: 6px;
-    font-size: {{ [layout.font_size - 2, 9.5]|max }}pt;
+    margin-bottom: 12px;
+    font-size: 10pt;
     color: #7f1d1d;
   }
   .directions strong { color: #b91c1c; }
   .directions .red-note { color: #dc2626; font-weight: 700; }
 
-  .problems-wrap {
+  .problems {
+    column-count: {{ layout.columns }};
+    column-gap: {{ layout.gap }}px;
+    column-rule: 1px dashed #fca5a5;
     flex: 1 1 auto;
-    display: flex;
-    flex-direction: row;
-    gap: 12px;
-    min-height: 0;
-    overflow: hidden;
   }
-  .problem-col {
-    flex: 1 1 0;
-    min-width: 0;
-    display: flex;
-    flex-direction: column;
-    justify-content: space-evenly;
-    padding: 0 8px;
-    overflow: hidden;
-  }
-  .problem-col:first-child { padding-left: 0; }
-  .problem-col:last-child  { padding-right: 0; }
-  .problem-col + .problem-col { border-left: 1px dashed #fca5a5; }
 
   .problem {
-    width: 100%;
-    min-width: 0;
     break-inside: avoid;
     page-break-inside: avoid;
+    margin-bottom: {{ layout.row_gap }}px;
+    padding-bottom: 4px;
     overflow: hidden;
   }
 
   .q-row {
     display: flex;
-    align-items: center;
-    gap: 7px;
-    margin-bottom: 2px;
+    align-items: baseline;
+    gap: 6px;
+    margin-bottom: 3px;
   }
+
   .num {
-    flex: 0 0 24px;
-    width: 24px;
-    height: 24px;
-    border-radius: 50%;
-    background: #fee2e2;
-    border: 2px solid #dc2626;
-    color: #b91c1c;
+    flex: 0 0 auto;
+    min-width: 22px;
     font-weight: 800;
-    font-size: 10.5pt;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    text-align: center;
-    line-height: 1;
+    color: #b91c1c;
   }
-  .q-body {
-    flex: 1;
+
+  .q-text {
+    font-weight: 700;
     min-width: 0;
   }
-  .q-text { font-weight: 700; }
 
   .answer-box, .answer-box-inline {
     display: inline-block;
@@ -157,7 +109,7 @@
     border-radius: 5px;
     background: #fff;
     vertical-align: -0.22em;
-    margin: 0 4px;
+    margin: 0 3px;
   }
   .answer-box-inline {
     min-width: 2.8em;
@@ -165,10 +117,10 @@
     line-height: 1.15em;
   }
   .answer-box {
-    min-width: 3.0em;
+    min-width: 3.1em;
     height: 1.5em;
   }
-  .answer-row { margin: 3px 0 1px 4px; }
+  .answer-row { margin: 4px 0 2px 0; }
 
   .answer-box.ak, .answer-box-inline.ak {
     background: #fee2e2;
@@ -181,24 +133,22 @@
     padding: 0 4px;
   }
 
-  .visual-html {
-    margin: 2px 0 0 0;
-    width: 100%;
+  .visual, .visual-html {
+    margin: 4px 0 2px 0;
+    text-align: {{ layout.visual_align | default('left') }};
     max-width: 100%;
     overflow: hidden;
   }
-  .visual-html svg {
-    width: 100%;
+  .visual svg, .visual-html svg {
     max-width: 100%;
+    max-height: {{ layout.max_svg_height | default(64) }}px;
     height: auto;
-    max-height: 54px;
-    display: block;
   }
-  .visual-html svg[data-kind="clock"] {
-    max-height: {{ 150 if layout.columns == 1 else (115 if layout.columns == 2 else 88) }}px;
+  .visual svg[data-kind="clock"], .visual-html svg[data-kind="clock"] {
+    max-height: {{ 175 if layout.columns == 1 else (132 if layout.columns == 2 else 98) }}px;
   }
-  .visual-html svg[data-kind="large-visual"] {
-    max-height: {{ 130 if layout.columns == 1 else (92 if layout.columns == 2 else 72) }}px;
+  .visual svg[data-kind="large-visual"], .visual-html svg[data-kind="large-visual"] {
+    max-height: {{ 140 if layout.columns == 1 else (98 if layout.columns == 2 else 76) }}px;
   }
 
   .pattern-row { display: flex; align-items: center; gap: 3px; flex-wrap: wrap; }
@@ -221,26 +171,38 @@
   }
   .img-wrap.crossed::before { transform: rotate(35deg); }
   .img-wrap.crossed::after  { transform: rotate(-35deg); }
-  .math-row { display: flex; align-items: flex-end; gap: 3px; margin-top: 2px; flex-wrap: wrap; }
-  .math-col { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; flex: 0 1 auto; min-width: 0; }
+  .math-row { display: flex; align-items: flex-end; gap: 4px; margin-top: 2px; flex-wrap: wrap; }
+  .math-col { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; }
   .math-num { font-weight: 800; font-size: {{ layout.font_size + 1 }}pt; line-height: 1.1; }
   .math-op { font-weight: 800; font-size: {{ layout.font_size + 2 }}pt; }
   .sub-eq { font-weight: 800; font-size: {{ layout.font_size }}pt; margin-bottom: 2px; }
   .sub-grid { display: flex; flex-wrap: wrap; gap: 2px; max-width: {{ layout.img_size * 5 + 12 }}px; }
   .compare-row { display: flex; align-items: stretch; gap: 4px; margin-top: 2px; }
-  .compare-box { flex: 1 1 0; border: 1.5px solid #94a3b8; border-radius: 7px; padding: 3px 4px; text-align: center; background: #fff; min-width: 0; overflow: hidden; }
+  .compare-box { flex: 1 1 0; border: 1.5px solid #94a3b8; border-radius: 7px; padding: 3px 4px; text-align: center; background: #fff; min-width: 0; }
   .compare-num { font-weight: 800; font-size: {{ layout.font_size + 1 }}pt; color: {{ theme.primary }}; line-height: 1.1; margin-bottom: 2px; }
-  .compare-box .img-grid { margin: 0 auto; justify-content: center; max-width: {{ layout.img_size * 5 + 10 }}px; }
+  .compare-box .img-grid { margin: 0 auto; justify-content: center; }
   .compare-blank { flex: 0 0 28px; align-self: center; height: 28px; border: 2px solid #334155; border-radius: 5px; background: #fff; }
-  .work-space { height: {{ layout.work_space }}px; }
   .tf-wrap { display: inline-block; }
   .tf-wrap svg { max-height: {{ layout.img_size * 2.2 }}px; height: auto; display: block; }
+
+  .footer {
+    position: fixed;
+    bottom: -0.40in;
+    left: 0;
+    right: 0;
+    display: flex;
+    justify-content: space-between;
+    font-size: 8.5pt;
+    color: #b91c1c;
+    border-top: 1px solid #fecaca;
+    padding-top: 5px;
+  }
 </style>
 </head>
 <body>
 <div class="page-frame">
   <div class="header">
-    <div class="header-left">
+    <div>
       <div class="title">{{ meta.title }}</div>
       {% if meta.subtitle %}<div class="subtitle">{{ meta.subtitle }} · ANSWER KEY</div>{% endif %}
     </div>
@@ -251,32 +213,34 @@
     <strong>Teacher Copy:</strong> Answers are shown in <span class="red-note">red</span>. Use this key to check student work.
   </div>
 
-  <div class="problems-wrap">
-    {% for col in problem_columns %}
-    <div class="problem-col">
-      {% for p in col %}
-      <div class="problem">
-        <div class="q-row">
-          <span class="num">{{ p.number }}</span>
-          <div class="q-body">
-            {% if p.question_ak %}<span class="q-text">{{ p.question_ak | safe }}</span>{% endif %}
-            {% if p.decorative_img and layout.show_visual %}
-            <img src="{{ p.decorative_img }}" alt="" style="height:{{ layout.img_size }}px;vertical-align:middle;margin-left:6px;" />
-            {% endif %}
-          </div>
-        </div>
-        {% if layout.show_visual and p.visual_html_ak %}
-        <div class="visual-html">{{ p.visual_html_ak | safe }}</div>
-        {% elif layout.show_visual and p.visual_html %}
-        <div class="visual-html">{{ p.visual_html | safe }}</div>
-        {% elif layout.show_visual and p.svg %}
-        <div class="visual-html">{{ p.svg | safe }}</div>
-        {% endif %}
+  <div class="problems">
+    {% for p in problems %}
+    <div class="problem">
+      <div class="q-row">
+        <span class="num">{{ p.number }}.</span>
+        <span class="q-text">
+          {% if p.question_ak %}{{ p.question_ak | safe }}{% endif %}
+          {% if p.decorative_img and layout.show_visual %}
+          <img src="{{ p.decorative_img }}" alt="" style="height:{{ layout.img_size }}px;vertical-align:middle;margin-left:6px;" />
+          {% endif %}
+        </span>
       </div>
-      {% endfor %}
+
+      {% if layout.show_visual and p.visual_html_ak %}
+      <div class="visual-html">{{ p.visual_html_ak | safe }}</div>
+      {% elif layout.show_visual and p.visual_html %}
+      <div class="visual-html">{{ p.visual_html | safe }}</div>
+      {% elif layout.show_visual and p.svg %}
+      <div class="visual">{{ p.svg | safe }}</div>
+      {% endif %}
     </div>
     {% endfor %}
   </div>
+</div>
+
+<div class="footer">
+  <span>{{ meta.footer_left | default(meta.footer_text) }}</span>
+  <span>{{ meta.footer_right | default("Page " ~ meta.page_num ~ " of " ~ meta.total_pages) }}</span>
 </div>
 </body>
 </html>
