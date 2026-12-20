@@ -3,65 +3,63 @@
 <head>
 <meta charset="UTF-8">
 <style>
-  @import url('https://fonts.googleapis.com/css2?family=Comic+Neue:wght@400;700&family=Fredoka:wght@500;600;700&family=Nunito:wght@400;600;700&family=Poppins:wght@400;600;700&family=Quicksand:wght@500;600;700&family=Patrick+Hand&family=Schoolbell&family=Baloo+2:wght@500;700&display=swap');
+  @import url('https://fonts.googleapis.com/css2?family=Comic+Neue:wght@400;700&family=Fredoka:wght@500;600;700&family=Nunito:wght@400;600;700;800&family=Poppins:wght@400;600;700&family=Quicksand:wght@500;600;700&family=Patrick+Hand&family=Schoolbell&family=Baloo+2:wght@500;700&display=swap');
 
   @page {
     size: 8.5in 11in;
-    margin: 0.5in;
+    margin: 0.45in;
   }
-
   * { box-sizing: border-box; }
-
   html, body {
-    margin: 0;
-    padding: 0;
+    margin: 0; padding: 0;
     font-family: "{{ theme.font_family }}", "Nunito", "Arial", sans-serif;
     color: {{ theme.text }};
     font-size: {{ layout.font_size }}pt;
-    line-height: 1.45;
+    line-height: 1.42;
   }
 
   .page-frame {
     {{ border_css | safe }}
   }
 
-  /* Header */
   .header {
     display: flex;
     justify-content: space-between;
-    align-items: flex-end;
-    border-bottom: 3.5px solid {{ theme.primary }};
-    padding-bottom: 8px;
-    margin-bottom: 12px;
+    align-items: center;
+    background: {{ theme.accent_bg }};
+    border-left: 9px solid {{ theme.primary }};
+    border-radius: 10px;
+    padding: 9px 14px;
+    margin-bottom: 10px;
   }
   .title {
-    font-size: 21pt;
-    font-weight: 700;
+    font-size: {{ theme.title_size }}pt;
+    font-weight: 800;
     color: {{ theme.primary }};
-    line-height: 1.15;
+    line-height: 1.1;
+    letter-spacing: -0.3px;
   }
   .subtitle {
-    font-size: 10pt;
+    font-size: {{ layout.font_size - 2 }}pt;
     color: #555;
-    margin-top: 2px;
+    margin-top: 1px;
   }
   .badge {
     background: {{ theme.primary }};
-    color: #ffffff;
+    color: #fff;
     padding: 4px 12px;
     border-radius: 16px;
-    font-size: 9.5pt;
+    font-size: {{ layout.font_size - 2 }}pt;
     font-weight: 700;
     white-space: nowrap;
   }
 
-  /* Student info */
   .student-info {
     display: flex;
     justify-content: space-between;
-    gap: 16px;
-    margin: 10px 0 12px 0;
-    font-size: 10.5pt;
+    gap: 14px;
+    margin: 8px 0 10px 0;
+    font-size: {{ layout.font_size - 1.5 }}pt;
   }
   .student-info .field {
     flex: 1;
@@ -70,18 +68,16 @@
     color: #444;
   }
 
-  /* Directions */
   .directions {
     background: {{ theme.accent_bg }};
-    border-left: 4.5px solid {{ theme.primary }};
-    padding: 8px 12px;
+    border-left: 5px solid {{ theme.primary }};
+    padding: 7px 12px;
     border-radius: 4px;
-    margin-bottom: 14px;
-    font-size: 10pt;
+    margin-bottom: 12px;
+    font-size: {{ layout.font_size - 1 }}pt;
   }
   .directions strong { color: {{ theme.primary }}; }
 
-  /* Problems */
   .problems {
     column-count: {{ layout.columns }};
     column-gap: {{ layout.gap }}px;
@@ -91,52 +87,115 @@
     break-inside: avoid;
     page-break-inside: avoid;
     margin-bottom: {{ layout.row_gap }}px;
-    padding-bottom: 4px;
+    padding-bottom: 3px;
   }
   .q-row {
     display: flex;
     align-items: flex-start;
-    gap: 6px;
+    gap: 5px;
   }
   .num {
-    font-weight: 700;
+    font-weight: 800;
     color: {{ theme.primary }};
     min-width: 20px;
     flex-shrink: 0;
   }
   .q-body { flex: 1; }
-  .q-text { font-weight: 600; }
+  .q-text { font-weight: 700; }
 
-  .clipart {
-    float: right;
-    max-height: 36px;
-    max-width: 48px;
+  .clipart-inline {
+    height: {{ layout.img_size }}px;
+    width: auto;
+    max-width: {{ layout.img_size * 1.5 }}px;
     object-fit: contain;
-    margin: 0 0 2px 6px;
+    vertical-align: middle;
+    margin-left: 6px;
   }
 
-  .visual {
-    margin: 4px 0 2px 24px;
-    text-align: {{ layout.visual_align }};
-  }
-  .visual svg {
-    max-height: {{ layout.max_svg_height }}px;
-  }
-  .work-space { height: {{ layout.work_space }}px; }
+  .visual { margin: 4px 0 2px 22px; text-align: {{ layout.visual_align }}; }
+  .visual svg { max-height: {{ layout.max_svg_height }}px; }
 
-  /* Footer */
-  .footer {
-    position: fixed;
-    bottom: -0.36in;
-    left: 0;
-    right: 0;
+  .visual-html { margin: 4px 0 2px 22px; }
+
+  .img-grid {
     display: flex;
-    justify-content: space-between;
-    font-size: 8pt;
-    color: #777;
-    border-top: 1px solid #e2e2e2;
-    padding-top: 4px;
+    flex-wrap: wrap;
+    gap: 4px;
+    align-items: center;
   }
+  .count-img {
+    height: {{ layout.img_size }}px;
+    width: {{ layout.img_size }}px;
+    object-fit: contain;
+  }
+  .count-img.crossed { opacity: 0.28; }
+
+  .pattern-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+    margin: 4px 0;
+  }
+  .pattern-img {
+    height: {{ layout.img_size }}px;
+    width: {{ layout.img_size }}px;
+    object-fit: contain;
+  }
+  .pattern-blank {
+    display: inline-block;
+    width: {{ layout.img_size }}px;
+    height: {{ layout.img_size }}px;
+    border-bottom: 2.5px solid #334155;
+  }
+
+  .compare-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 4px 0;
+  }
+  .compare-box {
+    border: 1.5px solid #cbd5e1;
+    border-radius: 8px;
+    padding: 4px 6px;
+    min-width: {{ layout.img_size * 2.2 }}px;
+    text-align: center;
+    background: #fff;
+  }
+  .compare-num {
+    font-weight: 800;
+    font-size: {{ layout.font_size + 3 }}pt;
+    color: {{ theme.primary }};
+    margin-bottom: 2px;
+  }
+  .compare-symbol {
+    font-weight: 800;
+    font-size: {{ layout.font_size + 4 }}pt;
+    border-bottom: 2.5px solid #334155;
+    min-width: 30px;
+    text-align: center;
+  }
+
+  .add-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+    margin: 4px 0;
+  }
+  .math-op {
+    font-weight: 800;
+    font-size: {{ layout.font_size + 2 }}pt;
+  }
+  .blank-box {
+    display: inline-block;
+    width: 40px;
+    border-bottom: 2.5px solid #334155;
+    height: 18px;
+  }
+
+  .work-space { height: {{ layout.work_space }}px; }
 </style>
 </head>
 <body>
@@ -172,29 +231,28 @@
       <div class="q-row">
         <span class="num">{{ p.number }}.</span>
         <div class="q-body">
-          {% if p.decorative_img and layout.show_visual %}
-          <img class="clipart" src="{{ p.decorative_img }}" alt="" />
-          {% endif %}
           <span class="q-text">{{ p.question }}</span>
+          {% if p.decorative_img and layout.show_visual %}
+          <img class="clipart-inline" src="{{ p.decorative_img }}" alt="" />
+          {% endif %}
         </div>
       </div>
 
-      {% if p.svg and layout.show_visual %}
+      {% if layout.show_visual and p.visual_html %}
+      <div class="visual-html">
+        {{ p.visual_html | safe }}
+      </div>
+      {% elif layout.show_visual and p.svg %}
       <div class="visual">
         {{ p.svg | safe }}
       </div>
       {% endif %}
 
-      {% if layout.work_space > 0 and not p.svg %}
+      {% if layout.work_space > 0 and not p.svg and not p.visual_html %}
       <div class="work-space"></div>
       {% endif %}
     </div>
     {% endfor %}
-  </div>
-
-  <div class="footer">
-    <span>{{ meta.footer_left }}</span>
-    <span>{{ meta.footer_right }}</span>
   </div>
 
 </div>
