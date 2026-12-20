@@ -1,10 +1,5 @@
 """
-app.py — Worksheet Factory v18 (Full)
-- Single scaling pass (no double scaling)
-- Preview = Batch exactly (same scale, same problems)
-- Per-grade min/max scale → images sized appropriately for age
-- Non-overlapping flex wrapping
-- Combined PDF + ZIP bundle
+app.py — Worksheet Factory v19 (Fast uniform batch + non-overlapping layout)
 """
 import io
 import json
@@ -65,9 +60,9 @@ BORDERS = {
 }
 
 GRADE_PRESETS = {
-    "Pre-K": {"font_size": 15.5, "title_size": 25, "img_size": 40, "columns": 2, "gap": 16, "row_gap": 14, "ak_columns": 2},
-    "K":     {"font_size": 14.5, "title_size": 23, "img_size": 34, "columns": 2, "gap": 16, "row_gap": 12, "ak_columns": 3},
-    "1":     {"font_size": 13.5, "title_size": 21, "img_size": 28, "columns": 2, "gap": 16, "row_gap": 11, "ak_columns": 3},
+    "Pre-K": {"font_size": 15.0, "title_size": 24, "img_size": 38, "columns": 2, "gap": 16, "row_gap": 12, "ak_columns": 2},
+    "K":     {"font_size": 14.0, "title_size": 22, "img_size": 32, "columns": 2, "gap": 16, "row_gap": 11, "ak_columns": 3},
+    "1":     {"font_size": 13.0, "title_size": 21, "img_size": 28, "columns": 2, "gap": 16, "row_gap": 10, "ak_columns": 3},
     "2":     {"font_size": 12.5, "title_size": 20, "img_size": 24, "columns": 2, "gap": 16, "row_gap": 10, "ak_columns": 3},
     "3":     {"font_size": 12.0, "title_size": 19, "img_size": 22, "columns": 2, "gap": 14, "row_gap": 9,  "ak_columns": 3},
     "4":     {"font_size": 11.5, "title_size": 19, "img_size": 20, "columns": 3, "gap": 14, "row_gap": 8,  "ak_columns": 4},
@@ -85,13 +80,13 @@ GRADE_MIN_SCALE = {
 }
 
 GRADE_MAX_SCALE = {
-    "Pre-K": 1.30,
-    "K":     1.30,
-    "1":     1.30,
-    "2":     1.30,
-    "3":     1.30,
-    "4":     1.35,
-    "5":     1.35,
+    "Pre-K": 1.25,
+    "K":     1.25,
+    "1":     1.25,
+    "2":     1.25,
+    "3":     1.25,
+    "4":     1.30,
+    "5":     1.30,
 }
 
 LAYOUTS = {
@@ -258,15 +253,15 @@ def make_scale_ctx(problems_dicts, theme, layout_base, border_css, meta, scale, 
     n = len(problems_dicts)
     base_ws = 0
     if not has_visual:
-        base_ws = 40 if n <= 12 else 18
+        base_ws = 36 if n <= 12 else 16
     if topic == "Word Problems":
-        base_ws = 48
+        base_ws = 44
 
     eff_font = layout_base["font_size"] * font_scale * scale
     eff_img = layout_base["img_size"] * img_scale * scale
 
     layout = dict(layout_base)
-    layout["font_size"] = round(max(8.0, eff_font), 2)
+    layout["font_size"] = round(max(8.5, eff_font), 2)
     layout["img_size"] = max(12, int(round(eff_img)))
     layout["row_gap"] = max(4, int(round(layout_base["row_gap"] * scale)))
     layout["work_space"] = int(round(base_ws * scale))
@@ -315,15 +310,15 @@ def make_ak_ctx(problems_dicts, theme, layout_base, border_css, meta, scale, top
     n = len(ak_probs)
     base_ws = 0
     if not has_visual:
-        base_ws = 40 if n <= 12 else 18
+        base_ws = 36 if n <= 12 else 16
     if topic == "Word Problems":
-        base_ws = 48
+        base_ws = 44
 
     eff_font = layout_base["font_size"] * font_scale * scale
     eff_img = layout_base["img_size"] * img_scale * scale
 
     layout = dict(layout_base)
-    layout["font_size"] = round(max(8.0, eff_font), 2)
+    layout["font_size"] = round(max(8.5, eff_font), 2)
     layout["img_size"] = max(12, int(round(eff_img)))
     layout["row_gap"] = max(4, int(round(layout_base["row_gap"] * scale)))
     layout["work_space"] = int(round(base_ws * scale))
@@ -371,15 +366,15 @@ def compute_batch_plan(grade: str, topic: str, style: str,
         "footer_text": (footer_text.strip() or "© Your Store").replace('"', "'"),
     }
 
-    if total_pages <= 3:
+    if total_pages <= 2:
         sample_idx = list(range(total_pages))
     else:
-        sample_idx = sorted(set([0, total_pages // 4, total_pages // 2, (3 * total_pages) // 4, total_pages - 1]))
+        sample_idx = sorted(set([0, total_pages // 2, total_pages - 1]))
 
     min_scale = GRADE_MIN_SCALE.get(grade, 0.50)
-    max_scale = GRADE_MAX_SCALE.get(grade, 1.30)
+    max_scale = GRADE_MAX_SCALE.get(grade, 1.25)
 
-    for try_pp in range(pp_requested, max(2, pp_requested - 6), -1):
+    for try_pp in range(pp_requested, max(2, pp_requested - 5), -1):
         if try_pp < 3:
             break
 
@@ -407,7 +402,7 @@ def compute_batch_plan(grade: str, topic: str, style: str,
 
         lo, hi = min_scale, max_scale
         best = min_scale
-        for _ in range(5):
+        for _ in range(3):
             mid = (lo + hi) / 2
             if fits_all(mid):
                 best = mid
