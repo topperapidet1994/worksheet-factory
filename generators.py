@@ -1,6 +1,5 @@
 """
 generators.py — Multiple styles per topic
-ten_frame(size=86) in _add_tf_html for compact non-overlapping columns
 """
 import random
 import math
@@ -215,7 +214,7 @@ def _add_line(n, max_sum):
     picked = _sample(pairs, n)
     probs = []
     for i, (a, b) in enumerate(picked, 1):
-        svg = ill.number_line(0, max_sum, 1, highlight=[a], jump_from=a, jump_to=a + b)
+        svg = ill.number_line(0, max_sum, 1, highlight=[a, a + b], jump_from=a, jump_to=a + b)
         probs.append(Problem(i, f"{a} + {b} = ______", str(a + b), svg=svg))
     return probs
 
@@ -249,7 +248,7 @@ def _sub_line(n, max_val):
     picked = _sample(pairs, n)
     probs = []
     for i, (a, b) in enumerate(picked, 1):
-        svg = ill.number_line(0, max_val, 1, highlight=[a], jump_from=a, jump_to=a - b)
+        svg = ill.number_line(0, max_val, 1, highlight=[a, a - b], jump_from=a, jump_to=a - b)
         probs.append(Problem(i, f"{a} − {b} = ______", str(a - b), svg=svg))
     return probs
 
