@@ -1,20 +1,24 @@
 """
 illustrations.py — SVG illustrations (WeasyPrint safe, compact)
-v2: เพิ่ม preserveAspectRatio="xMidYMid meet" ทุก SVG เพื่อกัน layout คลาดเคลื่อน
+v3:
+- number_line width 480 -> 300 (พอดีคอลัมน์ 2-col ไม่ล้นข้ามคอลัมน์)
+- ทุก SVG ใช้ width:100% + max-width:100% (หรือ size ที่ <= คอลัมน์)
+- เพิ่ม preserveAspectRatio="xMidYMid meet" ทุกตัว
+- ปรับ arc height ของ number_line ให้สวยที่ width=300
 """
 import math
 
 
-def number_line(start=0, end=10, step=1, highlight=None, jump_from=None, jump_to=None, width=480):
+def number_line(start=0, end=10, step=1, highlight=None, jump_from=None, jump_to=None, width=300):
     highlight = highlight or []
     n = max((end - start) // step, 1)
-    pad, h = 30, 86
+    pad, h = 26, 86
     parts = [
         f'<svg viewBox="0 0 {width} {h}" preserveAspectRatio="xMidYMid meet" '
         f'xmlns="http://www.w3.org/2000/svg" '
-        f'style="width:100%;max-width:{width}px;height:auto;display:block;margin:2px 0;">'
+        f'style="width:100%;max-width:420px;height:auto;display:block;margin:2px auto 0 auto;">'
     ]
-    y = h - 26
+    y = h - 24
     parts.append(f'<line x1="{pad}" y1="{y}" x2="{width-pad}" y2="{y}" stroke="#334155" stroke-width="2.2" stroke-linecap="round"/>')
     parts.append(f'<polygon points="{width-pad+7},{y} {width-pad},{y-4.5} {width-pad},{y+4.5}" fill="#334155"/>')
 
@@ -23,8 +27,8 @@ def number_line(start=0, end=10, step=1, highlight=None, jump_from=None, jump_to
         x2 = pad + (width - 2*pad) * (jump_to - start) / n
         mx = (x1 + x2) / 2
         dx = abs(x2 - x1)
-        arc_h = min(32, max(12, dx * 0.09))
-        my = y - 14 - arc_h
+        arc_h = min(34, max(14, dx * 0.16))
+        my = y - 12 - arc_h
         parts.append(
             f'<path d="M {x1:.1f} {y-6} Q {mx:.1f} {my:.1f} {x2:.1f} {y-6}" '
             f'fill="none" stroke="#d97706" stroke-width="2.2" stroke-dasharray="4,3"/>'
@@ -37,7 +41,7 @@ def number_line(start=0, end=10, step=1, highlight=None, jump_from=None, jump_to
         col = "#d97706" if val in highlight else "#334155"
         parts.append(f'<line x1="{x:.1f}" y1="{y-6}" x2="{x:.1f}" y2="{y+6}" stroke="{col}" stroke-width="2"/>')
         parts.append(
-            f'<text x="{x:.1f}" y="{y+22}" text-anchor="middle" '
+            f'<text x="{x:.1f}" y="{y+21}" text-anchor="middle" '
             f'font-family="Arial, sans-serif" font-size="12.5" font-weight="700" fill="{col}">{val}</text>'
         )
     parts.append('</svg>')
@@ -74,7 +78,7 @@ def fraction_bar(numerator=1, denominator=4, width=260, height=44):
     parts = [
         f'<svg viewBox="0 0 {width} {height}" preserveAspectRatio="xMidYMid meet" '
         f'xmlns="http://www.w3.org/2000/svg" '
-        f'style="width:100%;max-width:{width}px;height:auto;display:block;margin:5px 0;">'
+        f'style="width:100%;max-width:{width}px;height:auto;display:block;margin:5px auto;">'
     ]
     for i in range(denominator):
         fill = "#d97706" if i < numerator else "#ffffff"
@@ -123,7 +127,7 @@ def clock(hour=3, minute=0, size=150):
 
 def ten_frame(filled=4, total=10, size=170):
     cols = 5
-    rows = max(total // cols, 1)
+    rows = max((total + cols - 1) // cols, 1)
     pad = 6
     cw = (size - pad * (cols + 1)) / cols
     ch = cw
@@ -131,7 +135,7 @@ def ten_frame(filled=4, total=10, size=170):
     parts = [
         f'<svg viewBox="0 0 {size} {h:.1f}" preserveAspectRatio="xMidYMid meet" '
         f'xmlns="http://www.w3.org/2000/svg" '
-        f'style="width:100%;max-width:{size}px;height:auto;display:inline-block;margin:4px;">'
+        f'style="width:100%;max-width:{size}px;height:auto;display:block;margin:4px auto;">'
     ]
     idx = 0
     for r in range(rows):
@@ -151,7 +155,7 @@ def base_ten(hundreds=1, tens=2, ones=3):
     parts = [
         f'<svg viewBox="0 0 {w} {h}" preserveAspectRatio="xMidYMid meet" '
         f'xmlns="http://www.w3.org/2000/svg" '
-        f'style="width:100%;max-width:{w}px;height:auto;display:block;margin:5px 0;">'
+        f'style="width:100%;max-width:{w}px;height:auto;display:block;margin:5px auto;">'
     ]
     x = 12
     for _ in range(hundreds):
@@ -192,13 +196,13 @@ def array_grid(rows=3, cols=4, size=150):
     return "".join(parts)
 
 
-def bar_model(parts_list=None, total=None, width=320, height=46):
+def bar_model(parts_list=None, total=None, width=280, height=46):
     parts_list = parts_list or [20, 15]
     s = max(sum(parts_list), 1)
     parts = [
         f'<svg viewBox="0 0 {width} {height}" preserveAspectRatio="xMidYMid meet" '
         f'xmlns="http://www.w3.org/2000/svg" '
-        f'style="width:100%;max-width:{width}px;height:auto;display:block;margin:5px 0;">'
+        f'style="width:100%;max-width:{width}px;height:auto;display:block;margin:5px auto;">'
     ]
     x = 4
     colors = ["#93c5fd", "#fcd34d", "#86efac", "#fca5a5"]
@@ -256,7 +260,7 @@ def shape_svg(shape="triangle", color="#2c5aa0", label="", size=110):
     parts = [
         f'<svg viewBox="0 0 {size} {size}" preserveAspectRatio="xMidYMid meet" '
         f'xmlns="http://www.w3.org/2000/svg" '
-        f'style="width:100%;max-width:{size}px;height:auto;display:inline-block;margin:4px;">'
+        f'style="width:100%;max-width:{size}px;height:auto;display:inline-block;margin:4px auto;">'
     ]
     if shape == "triangle":
         pts = f"{size/2},12 {size-12},{size-16} 12,{size-16}"
