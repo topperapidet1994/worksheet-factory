@@ -1,9 +1,7 @@
 """
-app.py — Worksheet Factory v7 (Full)
-- Uses CSS column-count (native WeasyPrint)
-- Auto-fit binary search scale [0.5, 1.5] — both shrink AND grow
-- blank_to_box filter: ___ → answer box
-- Grade-appropriate big images + workspace
+app.py — Worksheet Factory v8 (Full)
+- Auto-fit binary search [0.35, 1.45]
+- force_max_scale: visual-heavy topics with n>=10 cap at 0.85 to prevent overflow
 """
 import io
 import json
@@ -66,7 +64,6 @@ BORDERS = {
     "Kids Frame":   "border: 4px solid {primary}; border-radius: 12px; padding: 16px; background: {accent};",
 }
 
-# Bigger images for younger grades (user request: ภาพสำหรับเด็กต้องใหญ่)
 GRADE_PRESETS = {
     "Pre-K": {"font_size": 16.0, "title_size": 26, "img_size": 46, "columns": 2, "gap": 20, "row_gap": 18, "ak_columns": 2},
     "K":     {"font_size": 15.0, "title_size": 24, "img_size": 40, "columns": 2, "gap": 20, "row_gap": 16, "ak_columns": 3},
@@ -84,9 +81,6 @@ LAYOUTS = {
     "1 Column (Spacious)":     {"columns": 1, "gap": 0,  "row_gap": 22, "visual_align": "center"},
 }
 
-# ============================================================
-# Jinja env + filters
-# ============================================================
 env = Environment(loader=FileSystemLoader("templates"))
 
 
@@ -99,9 +93,6 @@ def blank_to_box(text):
 env.filters["blank_to_box"] = blank_to_box
 
 
-# ============================================================
-# GitHub helpers
-# ============================================================
 def get_github_creds():
     try:
         return (
@@ -120,9 +111,6 @@ def get_storage():
     return GitHubStorage(token, repo, branch)
 
 
-# ============================================================
-# Render helpers
-# ============================================================
 @st.cache_data(show_spinner=False)
 def render_pdf(template_name: str, ctx_json: str) -> bytes:
     ctx = json.loads(ctx_json)
@@ -171,9 +159,6 @@ def cached_data_uri(url: str):
         return None
 
 
-# ============================================================
-# Auto-fit engine (shrink OR grow to fill 1 page)
-# ============================================================
 def render_worksheet_auto_fit(topic, style, n, grade, theme, layout_base,
                                border_css, base_meta, image_pool, seed):
     problems = generators.generate(
@@ -181,7 +166,6 @@ def render_worksheet_auto_fit(topic, style, n, grade, theme, layout_base,
     )
     problems_dicts = [p.__dict__ for p in problems]
 
-    # Decide workspace per problem (for text-only problems to fill page)
     has_visual = any(p.visual_html or p.svg for p in problems)
     if not has_visual:
         base_ws = 52 if int(n) <= 12 else 24
@@ -189,6 +173,15 @@ def render_worksheet_auto_fit(topic, style, n, grade, theme, layout_base,
         base_ws = 0
     if topic == "Word Problems":
         base_ws = 70
+
+    # Safety: for visual-heavy problems with many items, cap max grow scale
+    FORCE_SAFE_TOPICS = {
+        "Counting to 10", "Counting to 20", "Number Bonds",
+        "Addition within 5", "Addition within 20",
+        "Subtraction within 5", "Subtraction within 20",
+        "Compare Numbers", "Patterns",
+    }
+    force_max_scale = 0.85 if (topic in FORCE_SAFE_TOPICS and int(n) >= 10) else 1.45
 
     def _build_ctx(scale):
         layout = dict(layout_base)
@@ -218,21 +211,22 @@ def render_worksheet_auto_fit(topic, style, n, grade, theme, layout_base,
     pages0 = pdf_page_count(pdf0)
 
     if pages0 == 1:
-        # Try to GROW to fill page (max 1.45)
-        lo, hi = 1.0, 1.45
+        # Try to GROW to fill page (capped by force_max_scale)
+        lo, hi = 1.0, force_max_scale
         best_pdf, best_ctx, best_scale = pdf0, ctx0, 1.0
-        for _ in range(4):
-            mid = (lo + hi) / 2
-            pdf_try, ctx_try = _render(mid)
-            if pdf_page_count(pdf_try) == 1:
-                best_pdf, best_ctx, best_scale = pdf_try, ctx_try, mid
-                lo = mid
-            else:
-                hi = mid
+        if force_max_scale > 1.0:
+            for _ in range(4):
+                mid = (lo + hi) / 2
+                pdf_try, ctx_try = _render(mid)
+                if pdf_page_count(pdf_try) == 1:
+                    best_pdf, best_ctx, best_scale = pdf_try, ctx_try, mid
+                    lo = mid
+                else:
+                    hi = mid
         pdf, ctx, scale = best_pdf, best_ctx, best_scale
     else:
-        # SHRINK to fit 1 page (min 0.45)
-        lo, hi = 0.45, 1.0
+        # SHRINK to fit 1 page (min 0.35)
+        lo, hi = 0.35, 1.0
         best_pdf, best_ctx, best_scale = None, None, None
         for _ in range(5):
             mid = (lo + hi) / 2
@@ -243,8 +237,8 @@ def render_worksheet_auto_fit(topic, style, n, grade, theme, layout_base,
             else:
                 hi = mid
         if best_pdf is None:
-            pdf, ctx = _render(0.45)
-            scale = 0.45
+            pdf, ctx = _render(0.35)
+            scale = 0.35
         else:
             pdf, ctx, scale = best_pdf, best_ctx, best_scale
 
@@ -263,14 +257,13 @@ def render_worksheet_auto_fit(topic, style, n, grade, theme, layout_base,
 
 
 # ============================================================
-# UI Header
+# UI
 # ============================================================
 st.title("📝 Worksheet Factory")
 st.caption("US Common Core–aligned K–5 worksheets · Auto-fits to EXACTLY 1 page · Answer boxes.")
 
 st.markdown("##### ⚙️ Settings")
 
-# Row 1
 grades = generators.get_grades()
 if "grade" not in st.session_state:
     st.session_state.grade = "2"
@@ -303,7 +296,6 @@ with r1c5:
 with r1c6:
     n_problems = st.number_input("🔢 Problems", min_value=5, max_value=40, value=10, step=1, key="n_problems")
 
-# Row 2
 r2c1, r2c2, r2c3 = st.columns([2, 2, 2])
 with r2c1:
     font_name = st.selectbox("🔤 Font", list(FONTS.keys()), key="font")
@@ -312,7 +304,6 @@ with r2c2:
 with r2c3:
     use_clipart = st.checkbox("🖼️ Use Clipart in Problems", value=False, key="use_clipart")
 
-# Variant
 if "variant" not in st.session_state:
     st.session_state.variant = 1
 
@@ -329,7 +320,6 @@ with v2:
 with v3:
     st.caption(f"Variant **#{st.session_state.variant}** — Style/Theme/Font/Border changes keep same questions.")
 
-# Clipart Library
 selected_clipart_uris = []
 storage = get_storage()
 if "clipart_picks" not in st.session_state:
@@ -397,7 +387,6 @@ with st.expander("🖼️ Clipart Library (GitHub) — upload & choose images", 
         else:
             st.info("ยังไม่มีหมวดหมู่ — อัปโหลดรูปแรก")
 
-# Build layout
 preset = GRADE_PRESETS.get(grade, GRADE_PRESETS["K"])
 
 if layout_name == "Auto (by Grade)":
@@ -424,7 +413,6 @@ else:
         "ak_columns": preset["ak_columns"],
     }
 
-# Bigger images for younger grades; cap for many columns
 if cols == 1:
     img_size = preset["img_size"]
 elif cols == 2:
@@ -440,7 +428,6 @@ theme["title_size"] = preset["title_size"]
 
 border_css = BORDERS[border_name].format(primary=theme["primary"], accent=theme["accent_bg"])
 
-# Seed + Generate
 seed_str = f"{grade}|{topic}|{style_name}|{st.session_state.variant}|{n_problems}"
 seed = int(hashlib.md5(seed_str.encode()).hexdigest()[:8], 16)
 
@@ -482,7 +469,6 @@ st.info(
     f"{fit_status} · Font: **{font_name}** · Border: **{border_name}** · Clipart: {clipart_status}"
 )
 
-# Preview ALL pages
 tab1, tab2 = st.tabs([
     f"👁️ Worksheet — {ws_pages} page{'s' if ws_pages > 1 else ''}",
     f"🔑 Answer Key — {ak_pages} page{'s' if ak_pages > 1 else ''}",
@@ -496,7 +482,6 @@ with tab2:
     for i, png in enumerate(all_pages_png(answer_pdf, dpi=110), 1):
         st.image(png, caption=(f"Page {i}" if ak_pages > 1 else ""), use_container_width=True)
 
-# Downloads
 st.subheader("⬇️ Downloads")
 safe_topic = topic.lower().replace(" ", "_").replace("&", "and").replace("(", "").replace(")", "")
 safe_style = style_name.lower().replace(" ", "_").replace("(", "").replace(")", "").replace("/", "")
