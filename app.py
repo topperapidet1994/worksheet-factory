@@ -1,5 +1,5 @@
 """
-app.py — Worksheet Factory v19 (Fast uniform batch + non-overlapping layout)
+app.py — Worksheet Factory v20 (Multi-column template synced + non-overlapping)
 """
 import io
 import json
@@ -50,21 +50,21 @@ FONTS = {
 
 BORDERS = {
     "None":         "",
-    "Simple Line":  "border: 2.5px solid {primary}; padding: 8px;",
-    "Double Line":  "border: 5px double {primary}; padding: 8px;",
-    "Dashed":       "border: 2.5px dashed {primary}; padding: 8px;",
-    "Dotted":       "border: 3px dotted {primary}; padding: 8px;",
-    "Rounded":      "border: 2.5px solid {primary}; border-radius: 14px; padding: 8px;",
-    "Thick + Thin": "border: 4px solid {primary}; outline: 1.5px solid {primary}; outline-offset: 3px; padding: 10px;",
-    "Kids Frame":   "border: 3.5px solid {primary}; border-radius: 12px; padding: 8px; background: {accent};",
+    "Simple Line":  "border: 2.5px solid {primary}; padding: 10px; border-radius: 6px;",
+    "Double Line":  "border: 5px double {primary}; padding: 10px; border-radius: 6px;",
+    "Dashed":       "border: 2.5px dashed {primary}; padding: 10px; border-radius: 6px;",
+    "Dotted":       "border: 3px dotted {primary}; padding: 10px; border-radius: 6px;",
+    "Rounded":      "border: 2.5px solid {primary}; border-radius: 14px; padding: 10px;",
+    "Thick + Thin": "border: 4px solid {primary}; outline: 1.5px solid {primary}; outline-offset: 3px; padding: 12px;",
+    "Kids Frame":   "border: 3.5px solid {primary}; border-radius: 12px; padding: 10px; background: {accent};",
 }
 
 GRADE_PRESETS = {
-    "Pre-K": {"font_size": 15.0, "title_size": 24, "img_size": 38, "columns": 2, "gap": 16, "row_gap": 12, "ak_columns": 2},
-    "K":     {"font_size": 14.0, "title_size": 22, "img_size": 32, "columns": 2, "gap": 16, "row_gap": 11, "ak_columns": 3},
-    "1":     {"font_size": 13.0, "title_size": 21, "img_size": 28, "columns": 2, "gap": 16, "row_gap": 10, "ak_columns": 3},
-    "2":     {"font_size": 12.5, "title_size": 20, "img_size": 24, "columns": 2, "gap": 16, "row_gap": 10, "ak_columns": 3},
-    "3":     {"font_size": 12.0, "title_size": 19, "img_size": 22, "columns": 2, "gap": 14, "row_gap": 9,  "ak_columns": 3},
+    "Pre-K": {"font_size": 15.0, "title_size": 24, "img_size": 38, "columns": 2, "gap": 18, "row_gap": 12, "ak_columns": 2},
+    "K":     {"font_size": 14.0, "title_size": 22, "img_size": 32, "columns": 2, "gap": 18, "row_gap": 11, "ak_columns": 3},
+    "1":     {"font_size": 13.0, "title_size": 21, "img_size": 28, "columns": 2, "gap": 18, "row_gap": 10, "ak_columns": 3},
+    "2":     {"font_size": 12.5, "title_size": 20, "img_size": 24, "columns": 2, "gap": 18, "row_gap": 10, "ak_columns": 3},
+    "3":     {"font_size": 12.0, "title_size": 19, "img_size": 22, "columns": 2, "gap": 16, "row_gap": 9,  "ak_columns": 3},
     "4":     {"font_size": 11.5, "title_size": 19, "img_size": 20, "columns": 3, "gap": 14, "row_gap": 8,  "ak_columns": 4},
     "5":     {"font_size": 11.0, "title_size": 19, "img_size": 18, "columns": 3, "gap": 14, "row_gap": 8,  "ak_columns": 4},
 }
@@ -91,8 +91,8 @@ GRADE_MAX_SCALE = {
 
 LAYOUTS = {
     "Auto (by Grade)":         {},
-    "2 Columns (Recommended)": {"columns": 2, "gap": 16, "row_gap": 10, "visual_align": "left"},
-    "3 Columns (Compact)":     {"columns": 3, "gap": 12, "row_gap": 8,  "visual_align": "left"},
+    "2 Columns (Recommended)": {"columns": 2, "gap": 18, "row_gap": 10, "visual_align": "left"},
+    "3 Columns (Compact)":     {"columns": 3, "gap": 14, "row_gap": 8,  "visual_align": "left"},
     "1 Column (Spacious)":     {"columns": 1, "gap": 0,  "row_gap": 18, "visual_align": "center"},
 }
 
@@ -106,7 +106,7 @@ env = Environment(loader=FileSystemLoader("templates"))
 def blank_to_box(text):
     if not text:
         return ""
-    return re.sub(r'_{3,}', '<span class="answer-box-inline"></span>', text)
+    return re.sub(r'_{2,}', '<span class="answer-box-inline"></span>', text)
 
 
 env.filters["blank_to_box"] = blank_to_box
@@ -234,18 +234,12 @@ def build_layout(layout_name, preset):
     return layout
 
 
-def split_cols_balanced(items, n_cols):
-    if n_cols <= 1:
-        return [items]
-    n = len(items)
-    base = n // n_cols
-    extra = n % n_cols
-    out, idx = [], 0
-    for c in range(n_cols):
-        size = base + (1 if c < extra else 0)
-        out.append(items[idx:idx + size])
-        idx += size
-    return out
+def _compute_max_svg_height(columns: int, topic: str, scale: float) -> int:
+    if topic == "Telling Time":
+        base_h = 175 if columns == 1 else (132 if columns == 2 else 98)
+    else:
+        base_h = 140 if columns == 1 else (64 if columns == 2 else 52)
+    return max(36, int(round(base_h * scale)))
 
 
 def make_scale_ctx(problems_dicts, theme, layout_base, border_css, meta, scale, topic, font_scale=1.0, img_scale=1.0):
@@ -253,28 +247,28 @@ def make_scale_ctx(problems_dicts, theme, layout_base, border_css, meta, scale, 
     n = len(problems_dicts)
     base_ws = 0
     if not has_visual:
-        base_ws = 36 if n <= 12 else 16
+        base_ws = 32 if n <= 12 else 14
     if topic == "Word Problems":
-        base_ws = 44
+        base_ws = 40
 
     eff_font = layout_base["font_size"] * font_scale * scale
     eff_img = layout_base["img_size"] * img_scale * scale
+    cols = layout_base["columns"]
 
     layout = dict(layout_base)
     layout["font_size"] = round(max(8.5, eff_font), 2)
     layout["img_size"] = max(12, int(round(eff_img)))
     layout["row_gap"] = max(4, int(round(layout_base["row_gap"] * scale)))
+    layout["gap"] = max(8, int(round(layout_base.get("gap", 16) * scale))) if cols > 1 else 0
     layout["work_space"] = int(round(base_ws * scale))
+    layout["max_svg_height"] = _compute_max_svg_height(cols, topic, scale)
     layout["show_visual"] = True
 
     th = dict(theme)
     th["title_size"] = round(max(13.0, theme["title_size"] * scale), 1)
 
-    cols = split_cols_balanced(problems_dicts, layout["columns"])
-
     return {
         "problems": problems_dicts,
-        "problem_columns": cols,
         "theme": th,
         "layout": layout,
         "border_css": border_css,
@@ -288,8 +282,8 @@ def prepare_ak_problems(problems_dicts):
         p = dict(p)
         ans = str(p.get("answer", ""))
         q = p.get("question", "")
-        if "___" in q:
-            q = re.sub(r'_{3,}', f'<span class="answer-box-inline ak">{ans}</span>', q)
+        if "___" in q or "__" in q:
+            q = re.sub(r'_{2,}', f'<span class="answer-box-inline ak">{ans}</span>', q)
         p["question_ak"] = q
 
         vh = p.get("visual_html", "")
@@ -310,31 +304,48 @@ def make_ak_ctx(problems_dicts, theme, layout_base, border_css, meta, scale, top
     n = len(ak_probs)
     base_ws = 0
     if not has_visual:
-        base_ws = 36 if n <= 12 else 16
+        base_ws = 32 if n <= 12 else 14
     if topic == "Word Problems":
-        base_ws = 44
+        base_ws = 40
 
     eff_font = layout_base["font_size"] * font_scale * scale
     eff_img = layout_base["img_size"] * img_scale * scale
+    cols = layout_base["columns"]
 
     layout = dict(layout_base)
     layout["font_size"] = round(max(8.5, eff_font), 2)
     layout["img_size"] = max(12, int(round(eff_img)))
     layout["row_gap"] = max(4, int(round(layout_base["row_gap"] * scale)))
+    layout["gap"] = max(8, int(round(layout_base.get("gap", 16) * scale))) if cols > 1 else 0
     layout["work_space"] = int(round(base_ws * scale))
+    layout["max_svg_height"] = _compute_max_svg_height(cols, topic, scale)
     layout["show_visual"] = True
 
     th = dict(theme)
     th["title_size"] = round(max(13.0, theme["title_size"] * scale), 1)
 
-    cols = split_cols_balanced(ak_probs, layout["columns"])
     return {
         "problems": ak_probs,
-        "problem_columns": cols,
         "theme": th,
         "layout": layout,
         "border_css": border_css,
         "meta": meta,
+    }
+
+
+def _build_meta(title_final, grade, topic, footer_text, page_num, total_pages):
+    footer_clean = (footer_text.strip() or "© Your Store · Personal & Classroom Use Only").replace('"', "'")
+    return {
+        "title": title_final,
+        "subtitle": f"Grade {grade} · US Common Core Math",
+        "badge": f"Grade {grade}",
+        "directions": generators.get_directions(topic),
+        "show_student_info": True,
+        "footer_text": footer_clean,
+        "footer_left": footer_clean,
+        "footer_right": f"Page {page_num} of {total_pages}",
+        "page_num": page_num,
+        "total_pages": total_pages,
     }
 
 
@@ -357,15 +368,6 @@ def compute_batch_plan(grade: str, topic: str, style: str,
     theme["title_size"] = preset["title_size"]
     border_css = BORDERS[border_name].format(primary=theme["primary"], accent=theme["accent_bg"])
 
-    meta_base = {
-        "title": title_final,
-        "subtitle": f"Grade {grade} · US Common Core Math",
-        "badge": f"Grade {grade}",
-        "directions": generators.get_directions(topic),
-        "show_student_info": True,
-        "footer_text": (footer_text.strip() or "© Your Store").replace('"', "'"),
-    }
-
     if total_pages <= 2:
         sample_idx = list(range(total_pages))
     else:
@@ -387,7 +389,7 @@ def compute_batch_plan(grade: str, topic: str, style: str,
 
         def fits_all(sc):
             for p_idx, probs_dicts in samples.items():
-                meta = {**meta_base, "page_num": p_idx + 1, "total_pages": total_pages}
+                meta = _build_meta(title_final, grade, topic, footer_text, p_idx + 1, total_pages)
                 ctx = make_scale_ctx(probs_dicts, theme, layout, border_css, meta, sc, topic, font_scale, img_scale)
                 pdf = render_single_pdf("worksheet.html", json.dumps(ctx, ensure_ascii=False))
                 if pdf_page_count(pdf) != 1:
@@ -632,15 +634,6 @@ if not plan_ok:
     st.error(plan_err)
     st.stop()
 
-common_meta_preview = {
-    "title": title_final,
-    "subtitle": f"Grade {grade} · US Common Core Math",
-    "badge": f"Grade {grade}",
-    "directions": generators.get_directions(topic),
-    "show_student_info": True,
-    "footer_text": (footer_text.strip() or "© Your Store · Personal & Classroom Use Only").replace('"', "'"),
-}
-
 page1_seed = int(hashlib.md5(f"{base_seed}|p0".encode()).hexdigest()[:8], 16)
 page1_probs = generators.generate(
     topic=topic, style=style_name, n=plan_pp, grade=grade,
@@ -648,7 +641,7 @@ page1_probs = generators.generate(
 )
 page1_probs_dicts = [p.__dict__ for p in page1_probs]
 
-meta_p1 = {**common_meta_preview, "page_num": 1, "total_pages": int(num_pages)}
+meta_p1 = _build_meta(title_final, grade, topic, footer_text, 1, int(num_pages))
 
 with st.spinner("Rendering preview…"):
     ws_ctx_p1 = make_scale_ctx(page1_probs_dicts, theme, layout, border_css, meta_p1, plan_scale, topic, font_scale, img_scale)
@@ -701,7 +694,7 @@ if generate_btn:
     author_name = store_name.strip() or "Worksheet Factory"
 
     for p_idx in range(total_pages):
-        meta_pg = {**common_meta_preview, "page_num": p_idx + 1, "total_pages": total_pages}
+        meta_pg = _build_meta(title_final, grade, topic, footer_text, p_idx + 1, total_pages)
         progress.progress(int(p_idx / total_pages * 92), text=f"Page {p_idx+1}/{total_pages}…")
 
         page_seed = int(hashlib.md5(f"{base_seed}|p{p_idx}".encode()).hexdigest()[:8], 16)
