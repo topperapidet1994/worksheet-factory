@@ -1,5 +1,5 @@
 """
-illustrations.py — SVG illustrations (WeasyPrint safe, column-locked, large clock support)
+illustrations.py — SVG illustrations (WeasyPrint safe, column-locked, kid-friendly)
 """
 import math
 
@@ -21,7 +21,7 @@ def number_line(start=0, end=10, step=1, highlight=None, jump_from=None, jump_to
 
     pad_l, pad_r, h = 16, 18, 76
     parts = [
-        f'<svg viewBox="0 0 {width} {h}" preserveAspectRatio="xMidYMid meet" '
+        f'<svg data-kind="number-line" viewBox="0 0 {width} {h}" preserveAspectRatio="xMidYMid meet" '
         f'xmlns="http://www.w3.org/2000/svg" '
         f'style="width:100%;max-width:100%;height:auto;display:block;margin:0;">'
     ]
@@ -82,9 +82,9 @@ def number_line(start=0, end=10, step=1, highlight=None, jump_from=None, jump_to
     return "".join(parts)
 
 
-def fraction_circle(numerator=1, denominator=4, size=180):
+def fraction_circle(numerator=1, denominator=4, size=200):
     cx = cy = size / 2
-    r = size * 0.42
+    r = size * 0.43
     parts = [
         f'<svg data-kind="large-visual" viewBox="0 0 {size} {size}" xmlns="http://www.w3.org/2000/svg" '
         f'style="width:100%;max-width:{size}px;height:auto;display:inline-block;margin:2px 0;">'
@@ -99,14 +99,14 @@ def fraction_circle(numerator=1, denominator=4, size=180):
         parts.append(
             f'<path d="M {cx:.1f} {cy:.1f} L {x1:.1f} {y1:.1f} '
             f'A {r:.1f} {r:.1f} 0 {large} 1 {x2:.1f} {y2:.1f} Z" '
-            f'fill="{fill}" stroke="#334155" stroke-width="2.2"/>'
+            f'fill="{fill}" stroke="#334155" stroke-width="2.4"/>'
         )
-    parts.append(f'<circle cx="{cx:.1f}" cy="{cy:.1f}" r="{r:.1f}" fill="none" stroke="#334155" stroke-width="2.5"/>')
+    parts.append(f'<circle cx="{cx:.1f}" cy="{cy:.1f}" r="{r:.1f}" fill="none" stroke="#334155" stroke-width="2.6"/>')
     parts.append('</svg>')
     return "".join(parts)
 
 
-def fraction_bar(numerator=1, denominator=4, width=300, height=54):
+def fraction_bar(numerator=1, denominator=4, width=320, height=58):
     w = width / denominator
     parts = [
         f'<svg data-kind="large-visual" viewBox="0 0 {width} {height}" xmlns="http://www.w3.org/2000/svg" '
@@ -116,100 +116,112 @@ def fraction_bar(numerator=1, denominator=4, width=300, height=54):
         fill = "#d97706" if i < numerator else "#ffffff"
         parts.append(
             f'<rect x="{i*w:.1f}" y="2" width="{w:.1f}" height="{height-4}" '
-            f'fill="{fill}" stroke="#334155" stroke-width="2.2"/>'
+            f'fill="{fill}" stroke="#334155" stroke-width="2.4"/>'
         )
     parts.append('</svg>')
     return "".join(parts)
 
 
-def clock(hour=3, minute=0, size=220):
+def clock(hour=3, minute=0, size=240):
     cx = cy = size / 2
     r = size * 0.44
     parts = [
         f'<svg data-kind="clock" viewBox="0 0 {size} {size}" xmlns="http://www.w3.org/2000/svg" '
         f'style="width:100%;max-width:{size}px;height:auto;display:inline-block;margin:2px 0;">'
     ]
-    parts.append(f'<circle cx="{cx}" cy="{cy}" r="{r}" fill="#fff" stroke="#334155" stroke-width="3.6"/>')
+    parts.append(f'<circle cx="{cx}" cy="{cy}" r="{r}" fill="#fff" stroke="#334155" stroke-width="4"/>')
     for h in range(1, 13):
         ang = math.radians(h * 30 - 90)
         x = cx + (r - size * 0.115) * math.cos(ang)
         y = cy + (r - size * 0.115) * math.sin(ang)
         parts.append(
-            f'<text x="{x:.1f}" y="{y + size * 0.036:.1f}" text-anchor="middle" '
-            f'font-family="Arial, sans-serif" font-size="{size*0.115:.1f}" '
+            f'<text x="{x:.1f}" y="{y + size * 0.038:.1f}" text-anchor="middle" '
+            f'font-family="Arial, sans-serif" font-size="{size*0.12:.1f}" '
             f'font-weight="700" fill="#334155">{h}</text>'
         )
     for m in range(60):
         ang = math.radians(m * 6 - 90)
-        r1 = r - (size * 0.048 if m % 5 == 0 else size * 0.026)
+        r1 = r - (size * 0.05 if m % 5 == 0 else size * 0.026)
         x1, y1 = cx + r1 * math.cos(ang), cy + r1 * math.sin(ang)
         x2, y2 = cx + r * math.cos(ang), cy + r * math.sin(ang)
-        sw = 2.0 if m % 5 == 0 else 1.0
+        sw = 2.2 if m % 5 == 0 else 1.1
         parts.append(f'<line x1="{x1:.1f}" y1="{y1:.1f}" x2="{x2:.1f}" y2="{y2:.1f}" stroke="#64748b" stroke-width="{sw}"/>')
     ha = math.radians((hour % 12) * 30 + minute * 0.5 - 90)
     hx, hy = cx + r * 0.50 * math.cos(ha), cy + r * 0.50 * math.sin(ha)
-    parts.append(f'<line x1="{cx}" y1="{cy}" x2="{hx:.1f}" y2="{hy:.1f}" stroke="#1e293b" stroke-width="5.5" stroke-linecap="round"/>')
+    parts.append(f'<line x1="{cx}" y1="{cy}" x2="{hx:.1f}" y2="{hy:.1f}" stroke="#1e293b" stroke-width="6" stroke-linecap="round"/>')
     ma = math.radians(minute * 6 - 90)
     mx, my = cx + r * 0.74 * math.cos(ma), cy + r * 0.74 * math.sin(ma)
-    parts.append(f'<line x1="{cx}" y1="{cy}" x2="{mx:.1f}" y2="{my:.1f}" stroke="#d97706" stroke-width="3.6" stroke-linecap="round"/>')
-    parts.append(f'<circle cx="{cx}" cy="{cy}" r="{size*0.032:.1f}" fill="#1e293b"/>')
+    parts.append(f'<line x1="{cx}" y1="{cy}" x2="{mx:.1f}" y2="{my:.1f}" stroke="#d97706" stroke-width="4" stroke-linecap="round"/>')
+    parts.append(f'<circle cx="{cx}" cy="{cy}" r="{size*0.034:.1f}" fill="#1e293b"/>')
     parts.append('</svg>')
     return "".join(parts)
 
 
-def ten_frame(filled=4, total=10, size=180):
+def ten_frame(filled=4, total=10, size=240):
+    """True 10-frame (5 columns x 2 rows) with clear borders and counters."""
     cols = 5
-    rows = max(total // cols, 1)
-    pad = 6
-    cw = (size - pad * (cols + 1)) / cols
-    ch = cw
-    h = pad + rows * (ch + pad)
+    rows = max(2, math.ceil(total / cols))
+    pad = 5
+    cell = 42
+    w = pad * (cols + 1) + cell * cols
+    h = pad * (rows + 1) + cell * rows
     parts = [
-        f'<svg data-kind="large-visual" viewBox="0 0 {size} {h:.1f}" xmlns="http://www.w3.org/2000/svg" '
+        f'<svg data-kind="ten-frame" viewBox="0 0 {w} {h}" preserveAspectRatio="xMidYMid meet" '
+        f'xmlns="http://www.w3.org/2000/svg" '
         f'style="width:100%;max-width:{size}px;height:auto;display:inline-block;margin:2px 0;">'
     ]
+    parts.append(
+        f'<rect x="1" y="1" width="{w-2}" height="{h-2}" rx="6" '
+        f'fill="#ffffff" stroke="#1e293b" stroke-width="2.6"/>'
+    )
     idx = 0
     for r in range(rows):
         for c in range(cols):
-            x = pad + c * (cw + pad)
-            y = pad + r * (ch + pad)
-            parts.append(f'<rect x="{x:.1f}" y="{y:.1f}" width="{cw:.1f}" height="{ch:.1f}" fill="#fff" stroke="#334155" stroke-width="1.8" rx="3"/>')
+            x = pad + c * (cell + pad)
+            y = pad + r * (cell + pad)
+            parts.append(
+                f'<rect x="{x}" y="{y}" width="{cell}" height="{cell}" rx="4" '
+                f'fill="#f8fafc" stroke="#334155" stroke-width="2.2"/>'
+            )
             if idx < filled:
-                parts.append(f'<circle cx="{x+cw/2:.1f}" cy="{y+ch/2:.1f}" r="{min(cw,ch)*0.32:.1f}" fill="#d97706"/>')
+                parts.append(
+                    f'<circle cx="{x + cell/2:.1f}" cy="{y + cell/2:.1f}" r="{cell*0.33:.1f}" '
+                    f'fill="#d97706" stroke="#92400e" stroke-width="1.5"/>'
+                )
             idx += 1
     parts.append('</svg>')
     return "".join(parts)
 
 
 def base_ten(hundreds=1, tens=2, ones=3):
-    w, h = 280, 96
+    w, h = 300, 104
     parts = [
         f'<svg data-kind="large-visual" viewBox="0 0 {w} {h}" xmlns="http://www.w3.org/2000/svg" '
         f'style="width:100%;max-width:{w}px;height:auto;display:block;margin:3px 0;">'
     ]
     x = 10
     for _ in range(hundreds):
-        parts.append(f'<rect x="{x}" y="12" width="48" height="48" fill="#93c5fd" stroke="#1d4ed8" stroke-width="1.5"/>')
+        parts.append(f'<rect x="{x}" y="12" width="52" height="52" fill="#93c5fd" stroke="#1d4ed8" stroke-width="1.6"/>')
         for i in range(1, 10):
-            parts.append(f'<line x1="{x + i*4.8:.1f}" y1="12" x2="{x + i*4.8:.1f}" y2="60" stroke="#1d4ed8" stroke-width="0.6"/>')
-            parts.append(f'<line x1="{x}" y1="{12 + i*4.8:.1f}" x2="{x+48}" y2="{12 + i*4.8:.1f}" stroke="#1d4ed8" stroke-width="0.6"/>')
-        x += 56
+            parts.append(f'<line x1="{x + i*5.2:.1f}" y1="12" x2="{x + i*5.2:.1f}" y2="64" stroke="#1d4ed8" stroke-width="0.6"/>')
+            parts.append(f'<line x1="{x}" y1="{12 + i*5.2:.1f}" x2="{x+52}" y2="{12 + i*5.2:.1f}" stroke="#1d4ed8" stroke-width="0.6"/>')
+        x += 60
     for _ in range(tens):
-        parts.append(f'<rect x="{x}" y="12" width="12" height="48" fill="#fcd34d" stroke="#b45309" stroke-width="1.5"/>')
+        parts.append(f'<rect x="{x}" y="12" width="13" height="52" fill="#fcd34d" stroke="#b45309" stroke-width="1.6"/>')
         for i in range(1, 10):
-            parts.append(f'<line x1="{x}" y1="{12 + i*4.8:.1f}" x2="{x+12}" y2="{12 + i*4.8:.1f}" stroke="#b45309" stroke-width="0.6"/>')
-        x += 17
+            parts.append(f'<line x1="{x}" y1="{12 + i*5.2:.1f}" x2="{x+13}" y2="{12 + i*5.2:.1f}" stroke="#b45309" stroke-width="0.6"/>')
+        x += 18
     for _ in range(ones):
-        parts.append(f'<rect x="{x}" y="36" width="11" height="11" fill="#86efac" stroke="#15803d" stroke-width="1.3"/>')
-        x += 14
+        parts.append(f'<rect x="{x}" y="38" width="12" height="12" fill="#86efac" stroke="#15803d" stroke-width="1.4"/>')
+        x += 15
     parts.append('</svg>')
     return "".join(parts)
 
 
-def array_grid(rows=3, cols=4, size=160):
+def array_grid(rows=3, cols=4, size=180):
     pad = 14
     w = size
-    h = max(56, int(size * rows / max(cols, 1)))
+    h = max(62, int(size * rows / max(cols, 1)))
     parts = [
         f'<svg data-kind="large-visual" viewBox="0 0 {w} {h}" xmlns="http://www.w3.org/2000/svg" '
         f'style="width:100%;max-width:{w}px;height:auto;display:inline-block;margin:2px 0;">'
@@ -220,12 +232,12 @@ def array_grid(rows=3, cols=4, size=160):
         for c in range(cols):
             cx = pad + c * step_x if cols > 1 else w / 2
             cy = pad + r * step_y if rows > 1 else h / 2
-            parts.append(f'<circle cx="{cx:.1f}" cy="{cy:.1f}" r="6.5" fill="#2c5aa0"/>')
+            parts.append(f'<circle cx="{cx:.1f}" cy="{cy:.1f}" r="7.5" fill="#2c5aa0"/>')
     parts.append('</svg>')
     return "".join(parts)
 
 
-def bar_model(parts_list=None, total=None, width=320, height=48):
+def bar_model(parts_list=None, total=None, width=340, height=52):
     parts_list = parts_list or [20, 15]
     s = max(sum(parts_list), 1)
     parts = [
@@ -237,7 +249,7 @@ def bar_model(parts_list=None, total=None, width=320, height=48):
     for i, val in enumerate(parts_list):
         bw = (width - 8) * val / s
         parts.append(f'<rect x="{x:.1f}" y="8" width="{bw:.1f}" height="{height-16}" fill="{colors[i%4]}" stroke="#334155" stroke-width="1.8"/>')
-        parts.append(f'<text x="{x+bw/2:.1f}" y="{height/2+5:.1f}" text-anchor="middle" font-family="Arial, sans-serif" font-size="13" font-weight="700" fill="#1e293b">{val}</text>')
+        parts.append(f'<text x="{x+bw/2:.1f}" y="{height/2+5:.1f}" text-anchor="middle" font-family="Arial, sans-serif" font-size="14" font-weight="700" fill="#1e293b">{val}</text>')
         x += bw
     if total is not None:
         parts.append(f'<text x="{width/2:.1f}" y="{height-2}" text-anchor="middle" font-family="Arial, sans-serif" font-size="11" fill="#64748b">Total = {total}</text>')
@@ -245,7 +257,7 @@ def bar_model(parts_list=None, total=None, width=320, height=48):
     return "".join(parts)
 
 
-def shape_icon_svg(shape="circle", color="#2c5aa0", size=28):
+def shape_icon_svg(shape="circle", color="#2c5aa0", size=34):
     if shape == "circle":
         inner = f'<circle cx="{size/2}" cy="{size/2}" r="{size*0.38}" fill="{color}"/>'
     elif shape == "square":
@@ -270,33 +282,33 @@ def shape_icon_svg(shape="circle", color="#2c5aa0", size=28):
     )
 
 
-def pattern_svg(seq, colors=None, size=30):
+def pattern_svg(seq, colors=None, size=36):
     colors = colors or ["#2c5aa0", "#d97706", "#2e7d4f", "#be185d"]
     icons = []
     for i, shape in enumerate(seq):
         col = colors[i % len(colors)]
         icons.append(shape_icon_svg(shape, col, size))
-    blank = f'<span style="display:inline-block;width:{size+14}px;height:{size}px;border-bottom:2.5px solid #334155;margin-left:4px;"></span>'
+    blank = f'<span style="display:inline-block;width:{size+16}px;height:{size}px;border:2px solid #334155;border-radius:5px;margin-left:4px;"></span>'
     return (
         '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:4px 0;">'
         + "".join(icons) + blank + '</div>'
     )
 
 
-def shape_svg(shape="triangle", color="#2c5aa0", label="", size=150):
+def shape_svg(shape="triangle", color="#2c5aa0", label="", size=170):
     parts = [
         f'<svg data-kind="large-visual" viewBox="0 0 {size} {size}" xmlns="http://www.w3.org/2000/svg" '
         f'style="width:100%;max-width:{size}px;height:auto;display:inline-block;margin:2px 0;">'
     ]
     if shape == "triangle":
         pts = f"{size/2},14 {size-14},{size-18} 14,{size-18}"
-        parts.append(f'<polygon points="{pts}" fill="{color}" fill-opacity="0.25" stroke="{color}" stroke-width="3.2"/>')
+        parts.append(f'<polygon points="{pts}" fill="{color}" fill-opacity="0.25" stroke="{color}" stroke-width="3.4"/>')
     elif shape == "square":
-        parts.append(f'<rect x="18" y="18" width="{size-36}" height="{size-36}" fill="{color}" fill-opacity="0.25" stroke="{color}" stroke-width="3.2"/>')
+        parts.append(f'<rect x="18" y="18" width="{size-36}" height="{size-36}" fill="{color}" fill-opacity="0.25" stroke="{color}" stroke-width="3.4"/>')
     elif shape == "rectangle":
-        parts.append(f'<rect x="12" y="34" width="{size-24}" height="{size-68}" fill="{color}" fill-opacity="0.25" stroke="{color}" stroke-width="3.2"/>')
+        parts.append(f'<rect x="12" y="34" width="{size-24}" height="{size-68}" fill="{color}" fill-opacity="0.25" stroke="{color}" stroke-width="3.4"/>')
     else:
-        parts.append(f'<circle cx="{size/2}" cy="{size/2}" r="{size/2-18}" fill="{color}" fill-opacity="0.25" stroke="{color}" stroke-width="3.2"/>')
+        parts.append(f'<circle cx="{size/2}" cy="{size/2}" r="{size/2-18}" fill="{color}" fill-opacity="0.25" stroke="{color}" stroke-width="3.4"/>')
     if label:
         parts.append(f'<text x="{size/2}" y="{size/2+6}" text-anchor="middle" font-family="Arial, sans-serif" font-size="16" font-weight="700" fill="#1e293b">{label}</text>')
     parts.append('</svg>')
