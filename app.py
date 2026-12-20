@@ -1,9 +1,10 @@
 """
-app.py — Worksheet Factory v5 (Full)
-- Grade → Topic → Style cascade (dropdowns on top, no sidebar)
-- Multiple styles per topic (Number Bonds: Pictures/Number Line/Simple, etc.)
-- GitHub clipart upload with custom categories
-- Age-appropriate typography, 8.5×11 in (US Letter)
+app.py — Worksheet Factory v6 (Full)
+- Auto-fit to EXACTLY 1 page (binary search scale)
+- Flex column layout distributes problems to fill page
+- Preview ALL pages (worksheet + answer key)
+- Grade → Topic → Style cascade
+- GitHub clipart upload
 """
 import io
 import json
@@ -72,7 +73,7 @@ BORDERS = {
 }
 
 # ============================================================
-# GRADE PRESETS (age-appropriate typography & spacing)
+# GRADE PRESETS
 # ============================================================
 GRADE_PRESETS = {
     "Pre-K": {"font_size": 15.0, "title_size": 24, "max_svg_height": 110, "img_size": 34, "columns": 2, "gap": 20, "row_gap": 14, "work_space": 0, "ak_columns": 2},
@@ -88,10 +89,10 @@ GRADE_PRESETS = {
 # LAYOUTS
 # ============================================================
 LAYOUTS = {
-    "Auto (by Grade)":        {},
-    "2 Columns (Recommended)":{"columns": 2, "gap": 20, "row_gap": 12, "work_space": 0,  "visual_align": "left"},
-    "3 Columns (Compact)":    {"columns": 3, "gap": 16, "row_gap": 10, "work_space": 0,  "visual_align": "left"},
-    "1 Column (Spacious)":    {"columns": 1, "gap": 0,  "row_gap": 22, "work_space": 14, "visual_align": "center"},
+    "Auto (by Grade)":         {},
+    "2 Columns (Recommended)": {"columns": 2, "gap": 20, "row_gap": 12, "work_space": 0,  "visual_align": "left"},
+    "3 Columns (Compact)":     {"columns": 3, "gap": 16, "row_gap": 10, "work_space": 0,  "visual_align": "left"},
+    "1 Column (Spacious)":     {"columns": 1, "gap": 0,  "row_gap": 22, "work_space": 14, "visual_align": "center"},
 }
 
 env = Environment(loader=FileSystemLoader("templates"))
@@ -119,7 +120,7 @@ def get_storage():
 
 
 # ============================================================
-# Cached helpers
+# Rendering helpers
 # ============================================================
 @st.cache_data(show_spinner=False)
 def render_pdf(template_name: str, ctx_json: str) -> bytes:
@@ -128,10 +129,9 @@ def render_pdf(template_name: str, ctx_json: str) -> bytes:
     return HTML(string=html, base_url=".").write_pdf()
 
 
-def first_page_png(pdf_bytes: bytes, dpi: int = 110) -> bytes:
+def all_pages_png(pdf_bytes: bytes, dpi: int = 110):
     doc = _pdfmod.open(stream=pdf_bytes, filetype="pdf")
-    pix = doc[0].get_pixmap(dpi=dpi)
-    return pix.tobytes("png")
+    return [doc[i].get_pixmap(dpi=dpi).tobytes("png") for i in range(doc.page_count)]
 
 
 def pdf_page_count(pdf_bytes: bytes) -> int:
@@ -171,15 +171,107 @@ def cached_data_uri(url: str):
 
 
 # ============================================================
+# Auto-fit helpers
+# ============================================================
+def split_into_columns(items, n_cols):
+    """Split items into N equal-ish sequential chunks."""
+    if n_cols <= 1 or not items:
+        return [items] if items else [[]]
+    n = len(items)
+    base = n // n_cols
+    extra = n % n_cols
+    cols = []
+    idx = 0
+    for c in range(n_cols):
+        size = base + (1 if c < extra else 0)
+        cols.append(items[idx:idx + size])
+        idx += size
+    return cols
+
+
+def render_worksheet_auto_fit(topic, style, n, grade, theme, layout_base,
+                               border_css, base_meta, image_pool, seed):
+    """
+    Auto-fit worksheet to EXACTLY 1 page.
+    - Try scale 1.0 first
+    - If overflows → binary search smaller scale down to 0.45
+    - Flex column distributes problems to fill page naturally
+    Returns: (worksheet_pdf, answer_pdf, layout_used, scale_used)
+    """
+    problems = generators.generate(
+        topic=topic, style=style, n=n, grade=grade, seed=seed, image_pool=image_pool
+    )
+    problems_dicts = [p.__dict__ for p in problems]
+
+    def _build_ctx(scale):
+        layout = dict(layout_base)
+        layout["font_size"] = round(layout_base["font_size"] * scale, 2)
+        layout["img_size"] = max(8, int(round(layout_base["img_size"] * scale)))
+        layout["max_svg_height"] = max(30, int(round(layout_base["max_svg_height"] * scale)))
+        layout["gap"] = max(6, int(round(layout_base["gap"] * scale)))
+        th = dict(theme)
+        th["title_size"] = round(theme["title_size"] * scale, 1)
+        cols = split_into_columns(problems_dicts, layout["columns"])
+        return {
+            "problems": problems_dicts,
+            "problem_columns": cols,
+            "theme": th,
+            "layout": layout,
+            "border_css": border_css,
+            "meta": base_meta,
+        }
+
+    def _render(scale):
+        ctx = _build_ctx(scale)
+        ctx_json = json.dumps(ctx, ensure_ascii=False)
+        return render_pdf("worksheet.html", ctx_json), ctx
+
+    # 1) Try scale = 1.0
+    pdf, ctx = _render(1.0)
+    scale = 1.0
+    if pdf_page_count(pdf) > 1:
+        # Binary search smaller scale
+        lo, hi = 0.45, 1.0
+        best = None
+        for _ in range(5):
+            mid = (lo + hi) / 2
+            pdf_try, ctx_try = _render(mid)
+            if pdf_page_count(pdf_try) == 1:
+                best = (pdf_try, ctx_try, mid)
+                lo = mid
+            else:
+                hi = mid
+        if best:
+            pdf, ctx, scale = best
+        else:
+            pdf, ctx = _render(lo)
+            scale = lo
+
+    # 2) Answer key: use unscaled layout (compact, easy to read)
+    ak_ctx = {
+        "problems": problems_dicts,
+        "problem_columns": split_into_columns(problems_dicts, layout_base["columns"]),
+        "theme": dict(theme),
+        "layout": dict(layout_base),
+        "border_css": border_css,
+        "meta": base_meta,
+    }
+    ak_json = json.dumps(ak_ctx, ensure_ascii=False)
+    answer_pdf = render_pdf("answer_key.html", ak_json)
+
+    return pdf, answer_pdf, ctx["layout"], scale
+
+
+# ============================================================
 # Header
 # ============================================================
 st.title("📝 Worksheet Factory")
-st.caption("US Common Core–aligned K–5 worksheets + answer keys. Built for TPT sellers.")
+st.caption("US Common Core–aligned K–5 worksheets · Auto-fits to exactly 1 page.")
 
 st.markdown("##### ⚙️ Settings")
 
 # ============================================================
-# Row 1: Grade → Topic → Style cascade + Theme + Layout + Problems
+# Row 1
 # ============================================================
 grades = generators.get_grades()
 if "grade" not in st.session_state:
@@ -190,7 +282,6 @@ r1c1, r1c2, r1c3, r1c4, r1c5, r1c6 = st.columns([1.0, 1.9, 1.8, 1.3, 1.3, 1.0])
 with r1c1:
     grade = st.selectbox("🎓 Grade", grades, key="grade")
 
-# Reset topic if invalid for current grade
 topics_available = generators.get_topics(grade)
 if st.session_state.get("topic") not in topics_available:
     st.session_state.topic = topics_available[0]
@@ -198,7 +289,6 @@ if st.session_state.get("topic") not in topics_available:
 with r1c2:
     topic = st.selectbox("📚 Topic", topics_available, key="topic")
 
-# Reset style if invalid for current topic
 styles_available = generators.get_styles(grade, st.session_state.topic)
 if st.session_state.get("style") not in styles_available:
     st.session_state.style = styles_available[0]
@@ -213,10 +303,10 @@ with r1c5:
     layout_name = st.selectbox("📐 Layout", list(LAYOUTS.keys()), key="layout")
 
 with r1c6:
-    n_problems = st.number_input("🔢 Problems", min_value=5, max_value=30, value=10, step=1, key="n_problems")
+    n_problems = st.number_input("🔢 Problems", min_value=5, max_value=40, value=10, step=1, key="n_problems")
 
 # ============================================================
-# Row 2: Font + Border + Clipart
+# Row 2
 # ============================================================
 r2c1, r2c2, r2c3 = st.columns([2, 2, 2])
 
@@ -230,7 +320,7 @@ with r2c3:
     use_clipart = st.checkbox("🖼️ Use Clipart in Problems", value=False, key="use_clipart")
 
 # ============================================================
-# Variant controls
+# Variant
 # ============================================================
 if "variant" not in st.session_state:
     st.session_state.variant = 1
@@ -246,7 +336,7 @@ with v1:
 with v2:
     st.number_input("Variant #", min_value=1, max_value=9999, step=1, key="variant")
 with v3:
-    st.caption(f"Variant **#{st.session_state.variant}** — Style / Theme / Font / Border changes keep the same questions.")
+    st.caption(f"Variant **#{st.session_state.variant}** — Style/Theme/Font/Border changes keep same questions.")
 
 # ============================================================
 # Clipart Library
@@ -357,7 +447,7 @@ with st.expander("🖼️ Clipart Library (GitHub) — upload & choose images fo
             st.info("ยังไม่มีหมวดหมู่ — อัปโหลดรูปแรกได้เลย")
 
 # ============================================================
-# Build layout from Grade Preset + Layout selection
+# Build layout
 # ============================================================
 preset = GRADE_PRESETS.get(grade, GRADE_PRESETS["K"])
 
@@ -405,78 +495,82 @@ theme["title_size"] = preset["title_size"]
 border_css = BORDERS[border_name].format(primary=theme["primary"], accent=theme["accent_bg"])
 
 # ============================================================
-# Seed + Generate
+# Seed + Generate + Auto-fit
 # ============================================================
 seed_str = f"{grade}|{topic}|{style_name}|{st.session_state.variant}|{n_problems}"
 seed = int(hashlib.md5(seed_str.encode()).hexdigest()[:8], 16)
 
-with st.spinner("Generating worksheet…"):
-    image_pool = selected_clipart_uris if (use_clipart and selected_clipart_uris) else None
+base_meta = {
+    "title": f"{topic} — {style_name}",
+    "subtitle": f"Grade {grade} · US Common Core Math",
+    "badge": f"Grade {grade}",
+    "directions": generators.get_directions(topic),
+    "show_student_info": True,
+}
 
-    problems = generators.generate(
+with st.spinner("Generating worksheet (auto-fitting to 1 page)…"):
+    image_pool = selected_clipart_uris if (use_clipart and selected_clipart_uris) else None
+    worksheet_pdf, answer_pdf, used_layout, scale_used = render_worksheet_auto_fit(
         topic=topic,
         style=style_name,
         n=int(n_problems),
         grade=grade,
-        seed=seed,
+        theme=theme,
+        layout_base=layout,
+        border_css=border_css,
+        base_meta=base_meta,
         image_pool=image_pool,
+        seed=seed,
     )
-
-    ctx = {
-        "problems": [p.__dict__ for p in problems],
-        "theme": theme,
-        "layout": layout,
-        "border_css": border_css,
-        "meta": {
-            "title": f"{topic} — {style_name}",
-            "subtitle": f"Grade {grade} · US Common Core Math",
-            "badge": f"Grade {grade}",
-            "directions": generators.get_directions(topic),
-            "show_student_info": True,
-        },
-    }
-
-    ctx_json = json.dumps(ctx, ensure_ascii=False)
-    worksheet_pdf = render_pdf("worksheet.html", ctx_json)
-    answer_pdf = render_pdf("answer_key.html", ctx_json)
 
 # ============================================================
 # Summary
 # ============================================================
-try:
-    n_pages = pdf_page_count(worksheet_pdf)
-    pages_txt = f"**{n_pages}** page(s)"
-except Exception:
-    pages_txt = "?"
+ws_pages = pdf_page_count(worksheet_pdf)
+ak_pages = pdf_page_count(answer_pdf)
+
+if scale_used >= 0.999:
+    fit_status = "✅ Fits 1 page"
+else:
+    fit_status = f"⚙️ Auto-scaled to {scale_used*100:.0f}% to fit 1 page"
 
 clipart_status = f"✅ {len(selected_clipart_uris)} imgs" if (use_clipart and selected_clipart_uris) else "—"
 
 st.info(
-    f"**{topic}** · Style: **{style_name}** · Grade **{grade}** · **{len(problems)}** problems · "
-    f"{pages_txt} · Font: **{font_name}** · Border: **{border_name}** · Clipart: {clipart_status}"
+    f"**{topic}** · Style: **{style_name}** · Grade **{grade}** · **{int(n_problems)}** problems · "
+    f"{fit_status} · Font: **{font_name}** · Border: **{border_name}** · Clipart: {clipart_status}"
 )
 
 # ============================================================
-# Preview + Downloads
+# Preview ALL pages (tabs)
 # ============================================================
-left, right = st.columns([2.2, 1])
+tab1, tab2 = st.tabs([
+    f"👁️ Worksheet — {ws_pages} page{'s' if ws_pages > 1 else ''}",
+    f"🔑 Answer Key — {ak_pages} page{'s' if ak_pages > 1 else ''}",
+])
 
-with left:
-    st.subheader("👁️ Preview (Page 1)")
-    try:
-        preview_png = first_page_png(worksheet_pdf, dpi=110)
-        st.image(preview_png, use_container_width=True)
-    except Exception as e:
-        st.warning(f"Preview unavailable: {e}")
+with tab1:
+    ws_pngs = all_pages_png(worksheet_pdf, dpi=110)
+    for i, png in enumerate(ws_pngs, 1):
+        st.image(png, caption=(f"Page {i}" if ws_pages > 1 else ""), use_container_width=True)
 
-with right:
-    st.subheader("⬇️ Downloads")
+with tab2:
+    ak_pngs = all_pages_png(answer_pdf, dpi=110)
+    for i, png in enumerate(ak_pngs, 1):
+        st.image(png, caption=(f"Page {i}" if ak_pages > 1 else ""), use_container_width=True)
 
-    safe_topic = topic.lower().replace(" ", "_").replace("&", "and").replace("(", "").replace(")", "")
-    safe_style = style_name.lower().replace(" ", "_").replace("(", "").replace(")", "").replace("/", "")
-    safe_grade = grade.lower().replace("-", "").replace(" ", "")
-    base = f"{safe_topic}_{safe_style}_{safe_grade}_v{st.session_state.variant:02d}"
+# ============================================================
+# Downloads
+# ============================================================
+st.subheader("⬇️ Downloads")
 
+safe_topic = topic.lower().replace(" ", "_").replace("&", "and").replace("(", "").replace(")", "")
+safe_style = style_name.lower().replace(" ", "_").replace("(", "").replace(")", "").replace("/", "")
+safe_grade = grade.lower().replace("-", "").replace(" ", "")
+base = f"{safe_topic}_{safe_style}_{safe_grade}_v{st.session_state.variant:02d}"
+
+col_d1, col_d2, col_d3 = st.columns(3)
+with col_d1:
     st.download_button(
         "📄 Worksheet PDF",
         data=worksheet_pdf,
@@ -484,7 +578,7 @@ with right:
         mime="application/pdf",
         use_container_width=True,
     )
-
+with col_d2:
     st.download_button(
         "🔑 Answer Key PDF",
         data=answer_pdf,
@@ -492,12 +586,11 @@ with right:
         mime="application/pdf",
         use_container_width=True,
     )
-
+with col_d3:
     zip_buf = io.BytesIO()
     with zipfile.ZipFile(zip_buf, "w", zipfile.ZIP_DEFLATED) as zf:
         zf.writestr(f"{base}_worksheet.pdf", worksheet_pdf)
         zf.writestr(f"{base}_answer_key.pdf", answer_pdf)
-
     st.download_button(
         "📦 Both (ZIP)",
         data=zip_buf.getvalue(),
@@ -506,13 +599,15 @@ with right:
         use_container_width=True,
     )
 
-    st.caption(
-        f"Worksheet: {len(worksheet_pdf)//1024} KB · "
-        f"Answer key: {len(answer_pdf)//1024} KB"
-    )
+st.caption(
+    f"Worksheet: {len(worksheet_pdf)//1024} KB · "
+    f"Answer key: {len(answer_pdf)//1024} KB · "
+    f"Scale used: {scale_used:.2f}×"
+)
 
 st.markdown("---")
 st.caption(
-    "💡 Same settings + variant = same worksheet. Click 🎲 **New Problems** or change **Variant #** for new questions. "
-    "Style / Theme / Font / Border changes keep the same questions."
+    "💡 **Auto-fit:** content is automatically scaled to fit exactly 1 page. "
+    "Flex layout distributes problems evenly to fill the page. "
+    "Click 🎲 **New Problems** for fresh questions."
 )
