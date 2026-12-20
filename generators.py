@@ -1,5 +1,5 @@
 """
-generators.py — US Common Core aligned, image-aware generators
+generators.py — TPT-standard, unique-balanced, WeasyPrint-safe
 """
 import random
 import math
@@ -23,42 +23,62 @@ class Problem:
 NAMES = ["Anna", "Ben", "Cara", "Dan", "Emma", "Finn", "Gina", "Hugo", "Ivy", "Jack", "Lily", "Max"]
 ITEMS = ["apples", "pencils", "stickers", "cookies", "books", "marbles", "crayons", "oranges", "balloons"]
 PLACES = ["park", "library", "classroom", "garden", "store", "playground"]
-SHAPES = ["circle", "triangle", "square", "star", "heart"]
+
+BUILTIN_SHAPES = ["star", "heart", "circle", "square", "triangle"]
 SHAPE_NAMES = {"circle": "Circle", "triangle": "Triangle", "square": "Square", "star": "Star", "heart": "Heart"}
+SHAPE_COLORS = ["#2c5aa0", "#d97706", "#2e7d4f", "#be185d", "#6d28d9"]
 
 
-def _pick_img(image_pool):
-    return random.choice(image_pool) if image_pool else None
+def _sample(items, n):
+    if not items:
+        return []
+    pool = list(items)
+    random.shuffle(pool)
+    if n <= len(pool):
+        return pool[:n]
+    out = []
+    while len(out) < n:
+        random.shuffle(pool)
+        out.extend(pool)
+    return out[:n]
 
 
-def _imgs_html(uri, count, cls="count-img", max_cols=5):
-    if not uri or count <= 0:
-        return ""
-    imgs = "".join(f'<img src="{uri}" class="{cls}" alt=""/>' for _ in range(count))
-    return f'<div class="img-grid" style="--cols:{max_cols};">{imgs}</div>'
+def _icon_svg(shape="star", color="#2c5aa0"):
+    if shape == "circle":
+        inner = f'<circle cx="50" cy="50" r="38" fill="{color}"/>'
+    elif shape == "square":
+        inner = f'<rect x="14" y="14" width="72" height="72" rx="8" fill="{color}"/>'
+    elif shape == "triangle":
+        inner = f'<polygon points="50,10 88,86 12,86" fill="{color}"/>'
+    elif shape == "heart":
+        inner = f'<path d="M50 86 C15 55 14 22 50 36 C86 22 85 55 50 86 Z" fill="{color}"/>'
+    else:
+        inner = (f'<polygon points="50,8 61,38 93,38 67,57 77,89 50,70 '
+                 f'23,89 33,57 7,38 39,38" fill="{color}"/>')
+    return (
+        f'<svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg" '
+        f'style="width:100%;height:100%;display:block;">{inner}</svg>'
+    )
 
 
-def _compare_html(uri, a, b):
-    ga = "".join(f'<img src="{uri}" class="count-img" alt=""/>' for _ in range(a))
-    gb = "".join(f'<img src="{uri}" class="count-img" alt=""/>' for _ in range(b))
-    return f'''
-    <div class="compare-row">
-      <div class="compare-box">
-        <div class="compare-num">{a}</div>
-        <div class="img-grid">{ga}</div>
-      </div>
-      <div class="compare-symbol">___</div>
-      <div class="compare-box">
-        <div class="compare-num">{b}</div>
-        <div class="img-grid">{gb}</div>
-      </div>
-    </div>'''
+def _img_span(uri, crossed=False):
+    cls = "img-wrap crossed" if crossed else "img-wrap"
+    return f'<span class="{cls}"><img src="{uri}" alt=""/></span>'
+
+
+def _icon_span(shape, color, crossed=False):
+    cls = "img-wrap crossed" if crossed else "img-wrap"
+    return f'<span class="{cls}">{_icon_svg(shape, color)}</span>'
+
+
+def _grid(items, cls="img-grid"):
+    return f'<div class="{cls}">{"".join(items)}</div>'
 
 
 def _rect_svg(w, h):
     return (
         f'<svg viewBox="0 0 200 130" xmlns="http://www.w3.org/2000/svg" '
-        f'style="width:100%;max-width:160px;height:auto;display:block;margin:4px 0;">'
+        f'style="width:100%;max-width:150px;height:auto;display:block;margin:4px 0;">'
         f'<rect x="30" y="20" width="140" height="80" fill="#93c5fd" fill-opacity="0.35" stroke="#1e293b" stroke-width="2"/>'
         f'<text x="100" y="118" text-anchor="middle" font-family="Arial" font-size="14" font-weight="700" fill="#1e293b">{w}</text>'
         f'<text x="14" y="65" text-anchor="middle" font-family="Arial" font-size="14" font-weight="700" fill="#1e293b">{h}</text>'
@@ -66,34 +86,40 @@ def _rect_svg(w, h):
     )
 
 
-# ---------------- Counting ----------------
-def gen_counting_to_10(n=15, level="Pre-K", use_visual=True, image_pool=None):
+# =========================================================
+# Counting
+# =========================================================
+def gen_counting_to_10(n=10, level="Pre-K", use_visual=True, image_pool=None):
     probs = []
     for i in range(1, n + 1):
         count = random.randint(1, 10)
-        svg, vh = None, None
+        vh = None
         if use_visual:
-            uri = _pick_img(image_pool)
-            if uri:
-                vh = _imgs_html(uri, count, max_cols=5)
+            if image_pool:
+                uri = random.choice(image_pool)
+                items = [_img_span(uri) for _ in range(count)]
             else:
-                svg = ill.ten_frame(count, 10)
-        probs.append(Problem(i, "How many? Write the number: ______", str(count), svg=svg, visual_html=vh))
+                sh = random.choice(BUILTIN_SHAPES)
+                col = random.choice(SHAPE_COLORS)
+                items = [_icon_span(sh, col) for _ in range(count)]
+            vh = _grid(items) + '<div class="write-line">______</div>'
+        probs.append(Problem(i, "" if vh else "______", str(count), visual_html=vh))
     return probs
 
 
-def gen_counting_to_20(n=15, level="K", use_visual=True, image_pool=None):
+def gen_counting_to_20(n=10, level="K", use_visual=True, image_pool=None):
     probs = []
     for i in range(1, n + 1):
         count = random.randint(11, 20)
-        svg, vh = None, None
+        vh, svg = None, None
         if use_visual:
-            uri = _pick_img(image_pool)
-            if uri:
-                vh = _imgs_html(uri, count, max_cols=10)
+            if image_pool:
+                uri = random.choice(image_pool)
+                items = [_img_span(uri) for _ in range(count)]
+                vh = _grid(items) + '<div class="write-line">______</div>'
             else:
                 svg = ill.ten_frame(count, 20)
-        probs.append(Problem(i, "How many? Write the number: ______", str(count), svg=svg, visual_html=vh))
+        probs.append(Problem(i, "" if (vh or svg) else "______", str(count), svg=svg, visual_html=vh))
     return probs
 
 
@@ -102,114 +128,189 @@ def gen_shapes(n=10, level="Pre-K", use_visual=True, image_pool=None):
     for i in range(1, n + 1):
         sh = random.choice(["triangle", "square", "rectangle", "circle"])
         svg = ill.shape_svg(sh) if use_visual else None
-        probs.append(Problem(i, "What shape is this? ______", sh.capitalize(), svg=svg))
+        probs.append(Problem(i, "______", sh.capitalize(), svg=svg))
     return probs
 
 
 def gen_patterns(n=10, level="Pre-K", use_visual=True, image_pool=None):
     probs = []
     for i in range(1, n + 1):
-        if use_visual and image_pool:
-            if len(image_pool) >= 2:
-                a_img, b_img = random.sample(image_pool, 2)
-            else:
-                a_img = b_img = image_pool[0]
-            seq = [a_img, b_img, a_img, b_img, a_img]
-            row = "".join(f'<img src="{u}" class="pattern-img" alt=""/>' for u in seq)
-            vh = f'<div class="pattern-row">{row}<span class="pattern-blank"></span></div>'
-            ans_html = f'<img src="{b_img}" class="ans-img" alt=""/>'
-            probs.append(Problem(i, "What comes next in the pattern?", "Image B", visual_html=vh, answer_html=ans_html))
-        elif use_visual:
-            s1, s2 = random.sample(SHAPES, 2)
-            seq = [s1, s2, s1, s2, s1]
-            vh = ill.pattern_svg(seq)
-            ans_html = ill.shape_icon_svg(s2, size=24)
-            probs.append(Problem(i, "What comes next in the pattern? ______", SHAPE_NAMES[s2], visual_html=vh, answer_html=ans_html))
-        else:
+        if not use_visual:
             a = random.randint(1, 9)
             step = random.choice([1, 2])
             seq = [a, a + step, a + 2 * step, a + 3 * step]
-            q = "What comes next? " + ", ".join(map(str, seq)) + ", ______"
-            probs.append(Problem(i, q, str(a + 4 * step)))
+            probs.append(Problem(i, f"{', '.join(map(str, seq))}, ______", str(a + 4 * step)))
+            continue
+
+        if image_pool:
+            k = 2 if level in ("Pre-K", "K") else random.choice([2, 3])
+            chosen = random.sample(image_pool, k) if len(image_pool) >= k else (image_pool * k)[:k]
+            pat_type = random.choice(["ABAB", "AABB"] + (["ABC"] if k >= 3 else []))
+            if pat_type == "ABAB":
+                seq = [chosen[0], chosen[1], chosen[0], chosen[1], chosen[0]]
+                nxt = chosen[1]
+            elif pat_type == "AABB":
+                seq = [chosen[0], chosen[0], chosen[1], chosen[1], chosen[0], chosen[0]]
+                nxt = chosen[1]
+            else:
+                seq = [chosen[0], chosen[1], chosen[2], chosen[0], chosen[1]]
+                nxt = chosen[2]
+            items = [_img_span(u) for u in seq]
+            vh = '<div class="pattern-row">' + "".join(items) + '<span class="pattern-blank"></span></div>'
+            ans_html = f'<img src="{nxt}" class="ans-img" alt=""/>'
+            probs.append(Problem(i, "", "Next image", visual_html=vh, answer_html=ans_html))
+
+        else:
+            s1, s2 = random.sample(BUILTIN_SHAPES, 2)
+            c1, c2 = random.choice(SHAPE_COLORS), random.choice(SHAPE_COLORS)
+            pat_type = random.choice(["ABAB", "AABB"])
+            if pat_type == "ABAB":
+                seq = [(s1, c1), (s2, c2), (s1, c1), (s2, c2), (s1, c1)]
+                nxt = (s2, c2)
+            else:
+                seq = [(s1, c1), (s1, c1), (s2, c2), (s2, c2), (s1, c1), (s1, c1)]
+                nxt = (s2, c2)
+            items = [_icon_span(sh, col) for sh, col in seq]
+            vh = '<div class="pattern-row">' + "".join(items) + '<span class="pattern-blank"></span></div>'
+            ans_html = f'<span style="display:inline-block;width:22px;height:22px;vertical-align:middle;">{_icon_svg(nxt[0], nxt[1])}</span>'
+            probs.append(Problem(i, "", SHAPE_NAMES.get(nxt[0], nxt[0]), visual_html=vh, answer_html=ans_html))
     return probs
 
 
-def gen_number_bonds(n=15, level="K", use_visual=True, image_pool=None):
+def gen_number_bonds(n=12, level="K", use_visual=True, image_pool=None):
     probs = []
     for i in range(1, n + 1):
         total = random.randint(3, 10)
         p1 = random.randint(1, total - 1)
         p2 = total - p1
-        svg, vh = None, None
-        if use_visual:
-            uri = _pick_img(image_pool)
-            if uri:
-                vh = _imgs_html(uri, total, max_cols=5)
-            else:
-                svg = ill.ten_frame(total, 10)
-        probs.append(Problem(i, f"{p1} + ___ = {total}", str(p2), svg=svg, visual_html=vh))
-    return probs
-
-
-def gen_comparing(n=15, level="K", use_visual=True, image_pool=None, max_val=10):
-    probs = []
-    for i in range(1, n + 1):
-        a, b = random.randint(1, max_val), random.randint(1, max_val)
-        sym = ">" if a > b else ("<" if a < b else "=")
         vh = None
-        q = f"{a} ___ {b}   (>, <, =)"
         if use_visual:
-            uri = _pick_img(image_pool)
-            if uri and max_val <= 10:
-                vh = _compare_html(uri, a, b)
-                q = "Compare. Write >, <, or = in the box."
-        probs.append(Problem(i, q, sym, visual_html=vh))
+            if image_pool:
+                uri = random.choice(image_pool)
+                items = [_img_span(uri) for _ in range(total)]
+            else:
+                sh = random.choice(BUILTIN_SHAPES)
+                col = random.choice(SHAPE_COLORS)
+                items = [_icon_span(sh, col) for _ in range(total)]
+            vh = _grid(items)
+        probs.append(Problem(i, f"{p1} + ___ = {total}", str(p2), visual_html=vh))
     return probs
 
 
-# ---------------- Addition / Subtraction ----------------
-def gen_addition_within(max_sum, n=20, level="K", use_visual=True, image_pool=None):
+def gen_comparing(n=10, level="K", use_visual=True, image_pool=None, max_val=10):
     probs = []
-    for i in range(1, n + 1):
-        a = random.randint(1, max_sum - 1)
-        b = random.randint(1, max_sum - a)
-        svg, vh = None, None
-        if use_visual:
-            uri = _pick_img(image_pool)
-            if uri and max_sum <= 10:
-                ga = "".join(f'<img src="{uri}" class="count-img" alt=""/>' for _ in range(a))
-                gb = "".join(f'<img src="{uri}" class="count-img" alt=""/>' for _ in range(b))
-                vh = (
-                    f'<div class="add-row"><div class="img-grid">{ga}</div>'
-                    f'<span class="math-op">+</span><div class="img-grid">{gb}</div>'
-                    f'<span class="math-op">=</span><span class="blank-box"></span></div>'
-                )
-            elif max_sum <= 20:
+    pairs = [(a, b) for a in range(1, max_val + 1) for b in range(1, max_val + 1)]
+    picked = _sample(pairs, n)
+    if n >= 6 and not any(a == b for a, b in picked):
+        picked[random.randrange(n)] = (random.randint(1, max_val),) * 2
+
+    for i, (a, b) in enumerate(picked, 1):
+        sym = ">" if a > b else ("<" if a < b else "=")
+
+        if use_visual and max_val <= 10:
+            if image_pool:
+                uri = random.choice(image_pool)
+                ga = "".join(_img_span(uri) for _ in range(a))
+                gb = "".join(_img_span(uri) for _ in range(b))
+            else:
+                sh = random.choice(BUILTIN_SHAPES)
+                col = random.choice(SHAPE_COLORS)
+                ga = "".join(_icon_span(sh, col) for _ in range(a))
+                gb = "".join(_icon_span(sh, col) for _ in range(b))
+
+            vh = (
+                '<div class="compare-row">'
+                f'<div class="compare-box"><div class="compare-num">{a}</div>'
+                f'<div class="img-grid">{ga}</div></div>'
+                '<div class="compare-blank"></div>'
+                f'<div class="compare-box"><div class="compare-num">{b}</div>'
+                f'<div class="img-grid">{gb}</div></div>'
+                '</div>'
+            )
+            probs.append(Problem(i, "", sym, visual_html=vh))
+        else:
+            probs.append(Problem(i, f"{a} ___ {b}", sym))
+    return probs
+
+
+# =========================================================
+# Addition / Subtraction
+# =========================================================
+def gen_addition_within(max_sum, n=10, level="K", use_visual=True, image_pool=None):
+    pairs = [(a, b) for a in range(1, max_sum) for b in range(1, max_sum - a + 1) if a + b <= max_sum]
+    picked = _sample(pairs, n)
+    probs = []
+    for i, (a, b) in enumerate(picked, 1):
+        ans = str(a + b)
+        vh, svg, q = None, None, ""
+
+        if use_visual and max_sum <= 10:
+            if image_pool:
+                uri = random.choice(image_pool)
+                ga = "".join(_img_span(uri) for _ in range(a))
+                gb = "".join(_img_span(uri) for _ in range(b))
+            else:
+                sh = random.choice(BUILTIN_SHAPES)
+                col = random.choice(SHAPE_COLORS)
+                ga = "".join(_icon_span(sh, col) for _ in range(a))
+                gb = "".join(_icon_span(sh, col) for _ in range(b))
+
+            vh = (
+                '<div class="math-row">'
+                f'<div class="math-col"><div class="math-num">{a}</div>'
+                f'<div class="group-grid">{ga}</div></div>'
+                '<div class="math-op">+</div>'
+                f'<div class="math-col"><div class="math-num">{b}</div>'
+                f'<div class="group-grid">{gb}</div></div>'
+                '<div class="math-op">=</div>'
+                '<div class="ans-box"></div>'
+                '</div>'
+            )
+        else:
+            q = f"{a} + {b} = ______"
+            if use_visual and max_sum <= 20:
                 svg = ill.number_line(0, max_sum, 1, highlight=[a, a + b], jump_from=a, jump_to=a + b)
-        probs.append(Problem(i, f"{a} + {b} = ______", str(a + b), svg=svg, visual_html=vh))
+        probs.append(Problem(i, q, ans, svg=svg, visual_html=vh))
     return probs
 
 
-def gen_subtraction_within(max_val, n=20, level="K", use_visual=True, image_pool=None):
+def gen_subtraction_within(max_val, n=10, level="K", use_visual=True, image_pool=None):
+    pairs = [(a, b) for a in range(2, max_val + 1) for b in range(1, a)]
+    picked = _sample(pairs, n)
     probs = []
-    for i in range(1, n + 1):
-        a = random.randint(2, max_val)
-        b = random.randint(1, a)
-        svg, vh = None, None
-        if use_visual:
-            uri = _pick_img(image_pool)
-            if uri and max_val <= 10:
-                imgs = []
-                for idx in range(a):
-                    cls = "count-img crossed" if idx >= a - b else "count-img"
-                    imgs.append(f'<img src="{uri}" class="{cls}" alt=""/>')
-                vh = f'<div class="img-grid">{"".join(imgs)}</div>'
-            elif max_val <= 20:
+    for i, (a, b) in enumerate(picked, 1):
+        ans = str(a - b)
+        vh, svg, q = None, None, ""
+
+        if use_visual and max_val <= 5:
+            uri = random.choice(image_pool) if image_pool else None
+            if not image_pool:
+                sh = random.choice(BUILTIN_SHAPES)
+                col = random.choice(SHAPE_COLORS)
+            items = []
+            for idx in range(a):
+                crossed = idx >= a - b
+                if uri:
+                    items.append(_img_span(uri, crossed=crossed))
+                else:
+                    items.append(_icon_span(sh, col, crossed=crossed))
+            vh = (
+                '<div class="sub-eq">'
+                f'{a} − {b} = <span class="ans-box" style="display:inline-block;vertical-align:middle;margin-left:4px;margin-bottom:0;"></span>'
+                '</div>'
+                f'<div class="sub-grid">{"".join(items)}</div>'
+            )
+        else:
+            q = f"{a} − {b} = ______"
+            if use_visual and max_val <= 20:
                 svg = ill.number_line(0, max_val, 1, highlight=[a - b, a], jump_from=a, jump_to=a - b)
-        probs.append(Problem(i, f"{a} − {b} = ______", str(a - b), svg=svg, visual_html=vh))
+        probs.append(Problem(i, q, ans, svg=svg, visual_html=vh))
     return probs
 
 
+# =========================================================
+# Grades 2–5 generators
+# =========================================================
 def gen_multiplication(n=20, level="2", use_visual=True, image_pool=None):
     probs = []
     for i in range(1, n + 1):
@@ -256,7 +357,7 @@ def gen_place_value(n=12, level="1", use_visual=True, image_pool=None):
             h, t, o = random.randint(1, 9), random.randint(1, 9), random.randint(1, 9)
             num = h * 100 + t * 10 + o
             svg = ill.base_ten(h, t, o) if use_visual else None
-        probs.append(Problem(i, "Write the number shown: ______", str(num), svg=svg))
+        probs.append(Problem(i, "______", str(num), svg=svg))
     return probs
 
 
@@ -266,7 +367,7 @@ def gen_time(n=10, level="2", use_visual=True, image_pool=None):
         hour = random.randint(1, 12)
         minute = random.choice([0, 30]) if level in ("K", "1", "2") else random.choice([0, 15, 30, 45])
         svg = ill.clock(hour, minute) if use_visual else None
-        probs.append(Problem(i, "What time is shown? ______", f"{hour}:{minute:02d}", svg=svg))
+        probs.append(Problem(i, "______", f"{hour}:{minute:02d}", svg=svg))
     return probs
 
 
@@ -276,7 +377,7 @@ def gen_fractions(n=12, level="3", use_visual=True, image_pool=None):
         den = random.choice([2, 3, 4, 5, 6, 8])
         num = random.randint(1, den - 1)
         svg = ill.fraction_circle(num, den) if use_visual else None
-        probs.append(Problem(i, "What fraction is shaded? ______", f"{num}/{den}", svg=svg))
+        probs.append(Problem(i, "______", f"{num}/{den}", svg=svg))
     return probs
 
 
@@ -392,13 +493,13 @@ def gen_word_problems(n=10, level="2", use_visual=True, image_pool=None):
             a, b = random.randint(2, 6), random.randint(2, 6)
             q = f"{name} has {a} bags. Each bag has {b} {item}. How many {item} are there in all?"
             ans = a * b
-        deco = _pick_img(image_pool) if (use_visual and image_pool) else None
+        deco = random.choice(image_pool) if (use_visual and image_pool) else None
         probs.append(Problem(i, q, str(ans), decorative_img=deco))
     return probs
 
 
 # =========================================================
-# Grade → Topics map (US Common Core aligned)
+# Registry per grade
 # =========================================================
 GRADES = ["Pre-K", "K", "1", "2", "3", "4", "5"]
 
@@ -407,7 +508,7 @@ TOPIC_MAP = {
         ("Counting to 10", gen_counting_to_10),
         ("Shapes", gen_shapes),
         ("Patterns", gen_patterns),
-        ("Compare Numbers (to 10)", lambda n, level, use_visual, image_pool: gen_comparing(n, level, use_visual, image_pool, max_val=10)),
+        ("Compare Numbers", lambda n, level, use_visual, image_pool: gen_comparing(n, level, use_visual, image_pool, max_val=5)),
         ("Addition within 5", lambda n, level, use_visual, image_pool: gen_addition_within(5, n, level, use_visual, image_pool)),
     ],
     "K": [
@@ -417,22 +518,22 @@ TOPIC_MAP = {
         ("Subtraction within 5", lambda n, level, use_visual, image_pool: gen_subtraction_within(5, n, level, use_visual, image_pool)),
         ("Shapes", gen_shapes),
         ("Patterns", gen_patterns),
-        ("Compare Numbers (to 10)", lambda n, level, use_visual, image_pool: gen_comparing(n, level, use_visual, image_pool, max_val=10)),
+        ("Compare Numbers", lambda n, level, use_visual, image_pool: gen_comparing(n, level, use_visual, image_pool, max_val=10)),
     ],
     "1": [
         ("Addition within 20", lambda n, level, use_visual, image_pool: gen_addition_within(20, n, level, use_visual, image_pool)),
         ("Subtraction within 20", lambda n, level, use_visual, image_pool: gen_subtraction_within(20, n, level, use_visual, image_pool)),
-        ("Place Value (teens)", gen_place_value),
-        ("Telling Time (hour/half)", lambda n, level, use_visual, image_pool: gen_time(n, "2", use_visual, image_pool)),
-        ("Compare Numbers (to 20)", lambda n, level, use_visual, image_pool: gen_comparing(n, level, use_visual, image_pool, max_val=20)),
+        ("Place Value", gen_place_value),
+        ("Telling Time", lambda n, level, use_visual, image_pool: gen_time(n, "2", use_visual, image_pool)),
+        ("Compare Numbers", lambda n, level, use_visual, image_pool: gen_comparing(n, level, use_visual, image_pool, max_val=20)),
         ("Word Problems", gen_word_problems),
     ],
     "2": [
         ("Addition within 100", lambda n, level, use_visual, image_pool: gen_addition_within(100, n, level, use_visual, image_pool)),
         ("Subtraction within 100", lambda n, level, use_visual, image_pool: gen_subtraction_within(100, n, level, use_visual, image_pool)),
         ("Multiplication (Arrays)", gen_multiplication),
-        ("Place Value (hundreds)", gen_place_value),
-        ("Telling Time (5 min)", lambda n, level, use_visual, image_pool: gen_time(n, "3", use_visual, image_pool)),
+        ("Place Value", gen_place_value),
+        ("Telling Time", lambda n, level, use_visual, image_pool: gen_time(n, "3", use_visual, image_pool)),
         ("Money", gen_money),
         ("Word Problems", gen_word_problems),
     ],
@@ -465,28 +566,25 @@ TOPIC_MAP = {
 DIRECTIONS = {
     "Counting to 10": "Count the pictures. Write the number on the line.",
     "Counting to 20": "Count the pictures. Write the number on the line.",
-    "Shapes": "Identify the shape. Write its name on the line.",
-    "Patterns": "Look at the pattern. What comes next?",
-    "Compare Numbers (to 10)": "Compare the two groups. Write >, <, or =.",
-    "Compare Numbers (to 20)": "Compare the two numbers. Write >, <, or =.",
+    "Shapes": "Write the name of each shape on the line.",
+    "Patterns": "Look at the pattern. What comes next? Draw or write your answer in the box.",
+    "Compare Numbers": "Compare the two groups or numbers. Write >, <, or = in the box.",
     "Number Bonds": "Find the missing number.",
-    "Addition within 5": "Add. Write your answer on the line.",
-    "Subtraction within 5": "Subtract. Write your answer on the line.",
-    "Addition within 20": "Add. Write your answer on the line.",
-    "Subtraction within 20": "Subtract. Write your answer on the line.",
+    "Addition within 5": "Count the pictures. Add. Write the answer in the box.",
+    "Subtraction within 5": "Cross out to subtract. Write how many are left in the box.",
+    "Addition within 20": "Add. Use the number line to help.",
+    "Subtraction within 20": "Subtract. Use the number line to help.",
     "Addition within 100": "Add. Write your answer on the line.",
     "Subtraction within 100": "Subtract. Write your answer on the line.",
-    "Place Value (teens)": "Count the base-ten blocks. Write the number.",
-    "Place Value (hundreds)": "Count the base-ten blocks. Write the number.",
-    "Telling Time (hour/half)": "Look at the clock. Write the time.",
-    "Telling Time (5 min)": "Look at the clock. Write the time.",
-    "Money": "Add the amounts. Write the total in dollars.",
+    "Place Value": "Count the blocks. Write the number on the line.",
+    "Telling Time": "Look at the clock. Write the time on the line.",
+    "Money": "Add the amounts. Write the total on the line.",
     "Multiplication (Arrays)": "Find each product. Use the array to help.",
     "Multiplication": "Find each product. Write your answer.",
     "Multiplication (2-digit)": "Find each product. Show your work.",
     "Division": "Find each quotient.",
     "Division (long)": "Find each quotient. Show your work.",
-    "Fractions": "Identify the fraction shown. Write in simplest form.",
+    "Fractions": "Write the fraction shown.",
     "Fraction Operations": "Solve each fraction problem.",
     "Decimals": "Solve each decimal problem.",
     "Decimal Operations": "Solve each decimal problem.",
@@ -495,7 +593,7 @@ DIRECTIONS = {
     "Angles": "Classify each angle (acute, right, obtuse, straight).",
     "Order of Operations": "Solve using the correct order of operations.",
     "Volume": "Find the volume of each rectangular prism.",
-    "Word Problems": "Read each problem. Show your work.",
+    "Word Problems": "Read each problem. Show your work and write your answer.",
 }
 
 
