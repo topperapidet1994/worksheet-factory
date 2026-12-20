@@ -7,13 +7,13 @@ import math
 def number_line(start=0, end=10, step=1, highlight=None, jump_from=None, jump_to=None, width=480):
     highlight = highlight or []
     n = max((end - start) // step, 1)
-    pad, h = 30, 62
+    pad, h = 30, 86          # ← เพิ่ม h จาก 62 → 86
     parts = [
         f'<svg viewBox="0 0 {width} {h}" preserveAspectRatio="xMidYMid meet" '
         f'xmlns="http://www.w3.org/2000/svg" '
         f'style="width:100%;max-width:{width}px;height:auto;display:block;margin:2px 0;">'
     ]
-    y = h - 26
+    y = h - 26               # ← y = 60 (เหลือที่ให้ส่วนโค้งด้านบนเยอะ)
     parts.append(f'<line x1="{pad}" y1="{y}" x2="{width-pad}" y2="{y}" stroke="#334155" stroke-width="2.2" stroke-linecap="round"/>')
     parts.append(f'<polygon points="{width-pad+7},{y} {width-pad},{y-4.5} {width-pad},{y+4.5}" fill="#334155"/>')
 
@@ -21,7 +21,10 @@ def number_line(start=0, end=10, step=1, highlight=None, jump_from=None, jump_to
         x1 = pad + (width - 2*pad) * (jump_from - start) / n
         x2 = pad + (width - 2*pad) * (jump_to - start) / n
         mx = (x1 + x2) / 2
-        my = y - 20 - abs(x2 - x1) * 0.12
+        # ← clamp ความสูงโค้งไม่ให้หลุดขอบบน
+        dx = abs(x2 - x1)
+        arc_h = min(32, max(12, dx * 0.09))
+        my = y - 14 - arc_h
         parts.append(
             f'<path d="M {x1:.1f} {y-6} Q {mx:.1f} {my:.1f} {x2:.1f} {y-6}" '
             f'fill="none" stroke="#d97706" stroke-width="2.2" stroke-dasharray="4,3"/>'
