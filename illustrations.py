@@ -1,28 +1,26 @@
 """
-illustrations.py
-สร้างรูปภาพประกอบใบงานเป็น SVG (คมชัดไม่แตก ไม่ต้องใช้ไฟล์ภายนอก)
+illustrations.py — SVG illustrations (WeasyPrint safe, no emoji fonts needed)
 """
 import math
 
 
 def number_line(start=0, end=10, step=1, highlight=None, jump_from=None, jump_to=None, width=520):
-    """เส้นจำนวน"""
     highlight = highlight or []
-    n = (end - start) // step
-    pad, h = 42, 78
+    n = max((end - start) // step, 1)
+    pad, h = 42, 74
     parts = [
         f'<svg viewBox="0 0 {width} {h}" xmlns="http://www.w3.org/2000/svg" '
-        f'style="width:100%;max-width:{width}px;height:auto;display:block;margin:6px 0;">'
+        f'style="width:100%;max-width:{width}px;height:auto;display:block;margin:4px 0;">'
     ]
-    y = h - 34
+    y = h - 32
     parts.append(f'<line x1="{pad}" y1="{y}" x2="{width-pad}" y2="{y}" stroke="#334155" stroke-width="2.5" stroke-linecap="round"/>')
     parts.append(f'<polygon points="{width-pad+8},{y} {width-pad},{y-5} {width-pad},{y+5}" fill="#334155"/>')
 
     if jump_from is not None and jump_to is not None:
-        x1 = pad + (width - 2*pad) * (jump_from - start) / max(n, 1)
-        x2 = pad + (width - 2*pad) * (jump_to - start) / max(n, 1)
+        x1 = pad + (width - 2*pad) * (jump_from - start) / n
+        x2 = pad + (width - 2*pad) * (jump_to - start) / n
         mx = (x1 + x2) / 2
-        my = y - 28 - abs(x2 - x1) * 0.12
+        my = y - 26 - abs(x2 - x1) * 0.12
         parts.append(
             f'<path d="M {x1:.1f} {y-8} Q {mx:.1f} {my:.1f} {x2:.1f} {y-8}" '
             f'fill="none" stroke="#d97706" stroke-width="2.5" stroke-dasharray="5,3"/>'
@@ -31,11 +29,11 @@ def number_line(start=0, end=10, step=1, highlight=None, jump_from=None, jump_to
 
     for i in range(n + 1):
         val = start + i * step
-        x = pad + (width - 2*pad) * i / max(n, 1)
+        x = pad + (width - 2*pad) * i / n
         col = "#d97706" if val in highlight else "#334155"
         parts.append(f'<line x1="{x:.1f}" y1="{y-7}" x2="{x:.1f}" y2="{y+7}" stroke="{col}" stroke-width="2.2"/>')
         parts.append(
-            f'<text x="{x:.1f}" y="{y+27}" text-anchor="middle" '
+            f'<text x="{x:.1f}" y="{y+26}" text-anchor="middle" '
             f'font-family="Arial, sans-serif" font-size="14" font-weight="700" fill="{col}">{val}</text>'
         )
     parts.append('</svg>')
@@ -43,7 +41,6 @@ def number_line(start=0, end=10, step=1, highlight=None, jump_from=None, jump_to
 
 
 def fraction_circle(numerator=1, denominator=4, size=130):
-    """วงกลมเศษส่วน"""
     cx = cy = size / 2
     r = size * 0.40
     parts = [
@@ -68,11 +65,10 @@ def fraction_circle(numerator=1, denominator=4, size=130):
 
 
 def fraction_bar(numerator=1, denominator=4, width=260, height=44):
-    """แท่งเศษส่วน"""
     w = width / denominator
     parts = [
         f'<svg viewBox="0 0 {width} {height}" xmlns="http://www.w3.org/2000/svg" '
-        f'style="width:100%;max-width:{width}px;height:auto;display:block;margin:6px 0;">'
+        f'style="width:100%;max-width:{width}px;height:auto;display:block;margin:5px 0;">'
     ]
     for i in range(denominator):
         fill = "#d97706" if i < numerator else "#ffffff"
@@ -85,7 +81,6 @@ def fraction_bar(numerator=1, denominator=4, width=260, height=44):
 
 
 def clock(hour=3, minute=0, size=150):
-    """นาฬิกาเข็ม"""
     cx = cy = size / 2
     r = size * 0.43
     parts = [
@@ -102,18 +97,15 @@ def clock(hour=3, minute=0, size=150):
             f'font-family="Arial, sans-serif" font-size="{size*0.105:.1f}" '
             f'font-weight="700" fill="#334155">{h}</text>'
         )
-    # ticks
     for m in range(60):
         ang = math.radians(m * 6 - 90)
         r1 = r - (7 if m % 5 == 0 else 4)
         x1, y1 = cx + r1 * math.cos(ang), cy + r1 * math.sin(ang)
         x2, y2 = cx + r * math.cos(ang), cy + r * math.sin(ang)
         parts.append(f'<line x1="{x1:.1f}" y1="{y1:.1f}" x2="{x2:.1f}" y2="{y2:.1f}" stroke="#64748b" stroke-width="1.2"/>')
-    # hour hand
     ha = math.radians((hour % 12) * 30 + minute * 0.5 - 90)
     hx, hy = cx + r * 0.48 * math.cos(ha), cy + r * 0.48 * math.sin(ha)
     parts.append(f'<line x1="{cx}" y1="{cy}" x2="{hx:.1f}" y2="{hy:.1f}" stroke="#1e293b" stroke-width="4.5" stroke-linecap="round"/>')
-    # minute hand
     ma = math.radians(minute * 6 - 90)
     mx, my = cx + r * 0.72 * math.cos(ma), cy + r * 0.72 * math.sin(ma)
     parts.append(f'<line x1="{cx}" y1="{cy}" x2="{mx:.1f}" y2="{my:.1f}" stroke="#d97706" stroke-width="3" stroke-linecap="round"/>')
@@ -123,12 +115,11 @@ def clock(hour=3, minute=0, size=150):
 
 
 def ten_frame(filled=4, total=10, size=170):
-    """กรอบสิบ (Ten Frame)"""
     cols = 5
-    rows = total // cols
+    rows = max(total // cols, 1)
     pad = 6
     cw = (size - pad * (cols + 1)) / cols
-    ch = (size * rows / cols - pad * (rows + 1)) / rows
+    ch = cw
     h = pad + rows * (ch + pad)
     parts = [
         f'<svg viewBox="0 0 {size} {h:.1f}" xmlns="http://www.w3.org/2000/svg" '
@@ -148,12 +139,10 @@ def ten_frame(filled=4, total=10, size=170):
 
 
 def base_ten(hundreds=1, tens=2, ones=3):
-    """บล็อกฐานสิบ (แท่งร้อย/สิบ/หน่วย)"""
-    w = 260
-    h = 90
+    w, h = 260, 90
     parts = [
         f'<svg viewBox="0 0 {w} {h}" xmlns="http://www.w3.org/2000/svg" '
-        f'style="width:100%;max-width:{w}px;height:auto;display:block;margin:6px 0;">'
+        f'style="width:100%;max-width:{w}px;height:auto;display:block;margin:5px 0;">'
     ]
     x = 12
     for _ in range(hundreds):
@@ -175,7 +164,6 @@ def base_ten(hundreds=1, tens=2, ones=3):
 
 
 def array_grid(rows=3, cols=4, size=150):
-    """ตารางจุดสำหรับการคูณ"""
     pad = 14
     w = size
     h = max(50, int(size * rows / max(cols, 1)))
@@ -194,18 +182,17 @@ def array_grid(rows=3, cols=4, size=150):
     return "".join(parts)
 
 
-def bar_model(parts_list=None, total=None, width=320, height=48):
-    """Bar model (Singapore Math)"""
+def bar_model(parts_list=None, total=None, width=320, height=46):
     parts_list = parts_list or [20, 15]
-    s = sum(parts_list)
+    s = max(sum(parts_list), 1)
     parts = [
         f'<svg viewBox="0 0 {width} {height}" xmlns="http://www.w3.org/2000/svg" '
-        f'style="width:100%;max-width:{width}px;height:auto;display:block;margin:6px 0;">'
+        f'style="width:100%;max-width:{width}px;height:auto;display:block;margin:5px 0;">'
     ]
     x = 4
     colors = ["#93c5fd", "#fcd34d", "#86efac", "#fca5a5"]
     for i, val in enumerate(parts_list):
-        bw = (width - 8) * val / max(s, 1)
+        bw = (width - 8) * val / s
         parts.append(f'<rect x="{x:.1f}" y="8" width="{bw:.1f}" height="{height-16}" fill="{colors[i%4]}" stroke="#334155" stroke-width="1.8"/>')
         parts.append(f'<text x="{x+bw/2:.1f}" y="{height/2+5:.1f}" text-anchor="middle" font-family="Arial, sans-serif" font-size="13" font-weight="700" fill="#1e293b">{val}</text>')
         x += bw
@@ -215,8 +202,45 @@ def bar_model(parts_list=None, total=None, width=320, height=48):
     return "".join(parts)
 
 
+def shape_icon_svg(shape="circle", color="#2c5aa0", size=28):
+    if shape == "circle":
+        inner = f'<circle cx="{size/2}" cy="{size/2}" r="{size*0.38}" fill="{color}"/>'
+    elif shape == "square":
+        inner = f'<rect x="{size*0.14}" y="{size*0.14}" width="{size*0.72}" height="{size*0.72}" rx="3" fill="{color}"/>'
+    elif shape == "triangle":
+        inner = f'<polygon points="{size/2},{size*0.12} {size*0.88},{size*0.85} {size*0.12},{size*0.85}" fill="{color}"/>'
+    elif shape == "star":
+        pts = []
+        cx = cy = size / 2
+        for i in range(10):
+            ang = math.radians(i * 36 - 90)
+            r = size * (0.40 if i % 2 == 0 else 0.17)
+            pts.append(f"{cx + r*math.cos(ang):.1f},{cy + r*math.sin(ang):.1f}")
+        inner = f'<polygon points="{" ".join(pts)}" fill="{color}"/>'
+    elif shape == "heart":
+        inner = f'<path d="M {size/2} {size*0.85} C {size*0.15} {size*0.55}, {size*0.15} {size*0.2}, {size/2} {size*0.35} C {size*0.85} {size*0.2}, {size*0.85} {size*0.55}, {size/2} {size*0.85} Z" fill="{color}"/>'
+    else:
+        inner = f'<circle cx="{size/2}" cy="{size/2}" r="{size*0.38}" fill="{color}"/>'
+    return (
+        f'<svg viewBox="0 0 {size} {size}" xmlns="http://www.w3.org/2000/svg" '
+        f'style="width:{size}px;height:{size}px;vertical-align:middle;margin:2px;">{inner}</svg>'
+    )
+
+
+def pattern_svg(seq, colors=None, size=30):
+    colors = colors or ["#2c5aa0", "#d97706", "#2e7d4f", "#be185d"]
+    icons = []
+    for i, shape in enumerate(seq):
+        col = colors[i % len(colors)]
+        icons.append(shape_icon_svg(shape, col, size))
+    blank = f'<span style="display:inline-block;width:{size+14}px;height:{size}px;border-bottom:2.5px solid #334155;margin-left:4px;"></span>'
+    return (
+        '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:4px 0;">'
+        + "".join(icons) + blank + '</div>'
+    )
+
+
 def shape_svg(shape="triangle", color="#2c5aa0", label="", size=110):
-    """รูปเรขาคณิต"""
     parts = [
         f'<svg viewBox="0 0 {size} {size}" xmlns="http://www.w3.org/2000/svg" '
         f'style="width:100%;max-width:{size}px;height:auto;display:inline-block;margin:4px;">'
@@ -228,7 +252,7 @@ def shape_svg(shape="triangle", color="#2c5aa0", label="", size=110):
         parts.append(f'<rect x="16" y="16" width="{size-32}" height="{size-32}" fill="{color}" fill-opacity="0.25" stroke="{color}" stroke-width="3"/>')
     elif shape == "rectangle":
         parts.append(f'<rect x="10" y="28" width="{size-20}" height="{size-56}" fill="{color}" fill-opacity="0.25" stroke="{color}" stroke-width="3"/>')
-    else:  # circle
+    else:
         parts.append(f'<circle cx="{size/2}" cy="{size/2}" r="{size/2-16}" fill="{color}" fill-opacity="0.25" stroke="{color}" stroke-width="3"/>')
     if label:
         parts.append(f'<text x="{size/2}" y="{size/2+6}" text-anchor="middle" font-family="Arial, sans-serif" font-size="15" font-weight="700" fill="#1e293b">{label}</text>')
