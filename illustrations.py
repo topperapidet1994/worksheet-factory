@@ -1,5 +1,6 @@
 """
 illustrations.py — SVG illustrations (WeasyPrint safe, compact)
+v2: เพิ่ม preserveAspectRatio="xMidYMid meet" ทุก SVG เพื่อกัน layout คลาดเคลื่อน
 """
 import math
 
@@ -7,13 +8,13 @@ import math
 def number_line(start=0, end=10, step=1, highlight=None, jump_from=None, jump_to=None, width=480):
     highlight = highlight or []
     n = max((end - start) // step, 1)
-    pad, h = 30, 86          # ← เพิ่ม h จาก 62 → 86
+    pad, h = 30, 86
     parts = [
         f'<svg viewBox="0 0 {width} {h}" preserveAspectRatio="xMidYMid meet" '
         f'xmlns="http://www.w3.org/2000/svg" '
         f'style="width:100%;max-width:{width}px;height:auto;display:block;margin:2px 0;">'
     ]
-    y = h - 26               # ← y = 60 (เหลือที่ให้ส่วนโค้งด้านบนเยอะ)
+    y = h - 26
     parts.append(f'<line x1="{pad}" y1="{y}" x2="{width-pad}" y2="{y}" stroke="#334155" stroke-width="2.2" stroke-linecap="round"/>')
     parts.append(f'<polygon points="{width-pad+7},{y} {width-pad},{y-4.5} {width-pad},{y+4.5}" fill="#334155"/>')
 
@@ -21,7 +22,6 @@ def number_line(start=0, end=10, step=1, highlight=None, jump_from=None, jump_to
         x1 = pad + (width - 2*pad) * (jump_from - start) / n
         x2 = pad + (width - 2*pad) * (jump_to - start) / n
         mx = (x1 + x2) / 2
-        # ← clamp ความสูงโค้งไม่ให้หลุดขอบบน
         dx = abs(x2 - x1)
         arc_h = min(32, max(12, dx * 0.09))
         my = y - 14 - arc_h
@@ -48,7 +48,8 @@ def fraction_circle(numerator=1, denominator=4, size=130):
     cx = cy = size / 2
     r = size * 0.40
     parts = [
-        f'<svg viewBox="0 0 {size} {size}" xmlns="http://www.w3.org/2000/svg" '
+        f'<svg viewBox="0 0 {size} {size}" preserveAspectRatio="xMidYMid meet" '
+        f'xmlns="http://www.w3.org/2000/svg" '
         f'style="width:100%;max-width:{size}px;height:auto;display:inline-block;margin:4px;">'
     ]
     for i in range(denominator):
@@ -71,7 +72,8 @@ def fraction_circle(numerator=1, denominator=4, size=130):
 def fraction_bar(numerator=1, denominator=4, width=260, height=44):
     w = width / denominator
     parts = [
-        f'<svg viewBox="0 0 {width} {height}" xmlns="http://www.w3.org/2000/svg" '
+        f'<svg viewBox="0 0 {width} {height}" preserveAspectRatio="xMidYMid meet" '
+        f'xmlns="http://www.w3.org/2000/svg" '
         f'style="width:100%;max-width:{width}px;height:auto;display:block;margin:5px 0;">'
     ]
     for i in range(denominator):
@@ -88,7 +90,8 @@ def clock(hour=3, minute=0, size=150):
     cx = cy = size / 2
     r = size * 0.43
     parts = [
-        f'<svg viewBox="0 0 {size} {size}" xmlns="http://www.w3.org/2000/svg" '
+        f'<svg viewBox="0 0 {size} {size}" preserveAspectRatio="xMidYMid meet" '
+        f'xmlns="http://www.w3.org/2000/svg" '
         f'style="width:100%;max-width:{size}px;height:auto;display:inline-block;margin:4px;">'
     ]
     parts.append(f'<circle cx="{cx}" cy="{cy}" r="{r}" fill="#fff" stroke="#334155" stroke-width="3"/>')
@@ -126,7 +129,8 @@ def ten_frame(filled=4, total=10, size=170):
     ch = cw
     h = pad + rows * (ch + pad)
     parts = [
-        f'<svg viewBox="0 0 {size} {h:.1f}" xmlns="http://www.w3.org/2000/svg" '
+        f'<svg viewBox="0 0 {size} {h:.1f}" preserveAspectRatio="xMidYMid meet" '
+        f'xmlns="http://www.w3.org/2000/svg" '
         f'style="width:100%;max-width:{size}px;height:auto;display:inline-block;margin:4px;">'
     ]
     idx = 0
@@ -145,7 +149,8 @@ def ten_frame(filled=4, total=10, size=170):
 def base_ten(hundreds=1, tens=2, ones=3):
     w, h = 260, 90
     parts = [
-        f'<svg viewBox="0 0 {w} {h}" xmlns="http://www.w3.org/2000/svg" '
+        f'<svg viewBox="0 0 {w} {h}" preserveAspectRatio="xMidYMid meet" '
+        f'xmlns="http://www.w3.org/2000/svg" '
         f'style="width:100%;max-width:{w}px;height:auto;display:block;margin:5px 0;">'
     ]
     x = 12
@@ -172,7 +177,8 @@ def array_grid(rows=3, cols=4, size=150):
     w = size
     h = max(50, int(size * rows / max(cols, 1)))
     parts = [
-        f'<svg viewBox="0 0 {w} {h}" xmlns="http://www.w3.org/2000/svg" '
+        f'<svg viewBox="0 0 {w} {h}" preserveAspectRatio="xMidYMid meet" '
+        f'xmlns="http://www.w3.org/2000/svg" '
         f'style="width:100%;max-width:{w}px;height:auto;display:inline-block;margin:4px;">'
     ]
     step_x = (w - 2*pad) / max(cols - 1, 1) if cols > 1 else 0
@@ -190,7 +196,8 @@ def bar_model(parts_list=None, total=None, width=320, height=46):
     parts_list = parts_list or [20, 15]
     s = max(sum(parts_list), 1)
     parts = [
-        f'<svg viewBox="0 0 {width} {height}" xmlns="http://www.w3.org/2000/svg" '
+        f'<svg viewBox="0 0 {width} {height}" preserveAspectRatio="xMidYMid meet" '
+        f'xmlns="http://www.w3.org/2000/svg" '
         f'style="width:100%;max-width:{width}px;height:auto;display:block;margin:5px 0;">'
     ]
     x = 4
@@ -226,7 +233,8 @@ def shape_icon_svg(shape="circle", color="#2c5aa0", size=28):
     else:
         inner = f'<circle cx="{size/2}" cy="{size/2}" r="{size*0.38}" fill="{color}"/>'
     return (
-        f'<svg viewBox="0 0 {size} {size}" xmlns="http://www.w3.org/2000/svg" '
+        f'<svg viewBox="0 0 {size} {size}" preserveAspectRatio="xMidYMid meet" '
+        f'xmlns="http://www.w3.org/2000/svg" '
         f'style="width:{size}px;height:{size}px;vertical-align:middle;margin:2px;">{inner}</svg>'
     )
 
@@ -246,7 +254,8 @@ def pattern_svg(seq, colors=None, size=30):
 
 def shape_svg(shape="triangle", color="#2c5aa0", label="", size=110):
     parts = [
-        f'<svg viewBox="0 0 {size} {size}" xmlns="http://www.w3.org/2000/svg" '
+        f'<svg viewBox="0 0 {size} {size}" preserveAspectRatio="xMidYMid meet" '
+        f'xmlns="http://www.w3.org/2000/svg" '
         f'style="width:100%;max-width:{size}px;height:auto;display:inline-block;margin:4px;">'
     ]
     if shape == "triangle":
