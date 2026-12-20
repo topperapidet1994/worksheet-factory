@@ -1,6 +1,7 @@
 """
 generators.py — Multiple styles per topic
 ten_frame(size=120) in _counting_ten_frame
+v2: _add_tf_html ฉลาดขึ้น (10-frame vs 20-frame ตามค่าจริง, size=95) กัน Ten Frame ล้น/ทับ
 """
 import random
 import math
@@ -55,7 +56,8 @@ def _icon_svg(shape="star", color="#2c5aa0"):
     else:
         inner = ('<polygon points="50,8 61,38 93,38 67,57 77,89 50,70 '
                  '23,89 33,57 7,38 39,38" fill="' + color + '"/>')
-    return (f'<svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg" '
+    return (f'<svg viewBox="0 0 100 100" preserveAspectRatio="xMidYMid meet" '
+            f'xmlns="http://www.w3.org/2000/svg" '
             f'style="width:100%;height:100%;display:block;">{inner}</svg>')
 
 
@@ -75,8 +77,9 @@ def _grid(items, cls="img-grid"):
 
 def _rect_svg(w, h):
     return (
-        f'<svg viewBox="0 0 200 130" xmlns="http://www.w3.org/2000/svg" '
-        f'style="width:100%;max-width:150px;height:auto;display:block;margin:4px 0;">'
+        f'<svg viewBox="0 0 200 130" preserveAspectRatio="xMidYMid meet" '
+        f'xmlns="http://www.w3.org/2000/svg" '
+        f'style="width:100%;max-width:150px;height:auto;display:block;margin:4px auto;">'
         f'<rect x="30" y="20" width="140" height="80" fill="#93c5fd" fill-opacity="0.35" stroke="#1e293b" stroke-width="2"/>'
         f'<text x="100" y="118" text-anchor="middle" font-family="Arial" font-size="14" font-weight="700" fill="#1e293b">{w}</text>'
         f'<text x="14" y="65" text-anchor="middle" font-family="Arial" font-size="14" font-weight="700" fill="#1e293b">{h}</text>'
@@ -114,8 +117,11 @@ def _add_col_html(a, b, image_pool):
 
 
 def _add_tf_html(a, b):
-    tf_a = ill.ten_frame(a, 20, size=110)
-    tf_b = ill.ten_frame(b, 20, size=110)
+    """FIX: ใช้ 10-frame ถ้าค่า <=10 (ประหยัดที่), 20-frame ถ้า >10, size=95 ให้สองอันพอดีคอลัมน์"""
+    total_a = 10 if a <= 10 else 20
+    total_b = 10 if b <= 10 else 20
+    tf_a = ill.ten_frame(a, total_a, size=95)
+    tf_b = ill.ten_frame(b, total_b, size=95)
     return ('<div class="math-row">'
             f'<div class="math-col"><div class="math-num">{a}</div>'
             f'<div class="tf-wrap">{tf_a}</div></div>'
