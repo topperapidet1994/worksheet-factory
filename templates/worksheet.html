@@ -14,10 +14,18 @@
     font-size: {{ layout.font_size }}pt;
     line-height: 1.35;
   }
-  .page-frame { {{ border_css | safe }} }
+
+  /* Page wrapper fills exactly one page */
+  .page-frame {
+    height: 10in;
+    display: flex;
+    flex-direction: column;
+    {{ border_css | safe }}
+  }
 
   /* ---------- Header ---------- */
   .header {
+    flex: 0 0 auto;
     display: flex;
     justify-content: space-between;
     align-items: center;
@@ -52,12 +60,13 @@
     white-space: nowrap;
   }
 
-  /* ---------- Student Info (single line) ---------- */
+  /* ---------- Student Info ---------- */
   .student-info {
+    flex: 0 0 auto;
     display: flex;
     align-items: flex-end;
     gap: 14px;
-    margin: 8px 0 10px 0;
+    margin: 6px 0 8px 0;
     font-size: {{ layout.font_size - 2 }}pt;
     white-space: nowrap;
   }
@@ -67,8 +76,8 @@
     color: #444;
     white-space: nowrap;
   }
-  .student-info .name-field { flex: 1.6; }
-  .student-info .date-field { flex: 1.1; }
+  .student-info .name-field  { flex: 1.6; }
+  .student-info .date-field  { flex: 1.1; }
   .student-info .score-field { flex: 0 0 auto; border-bottom: none; }
   .score-line {
     display: inline-block;
@@ -78,6 +87,7 @@
   }
 
   .directions {
+    flex: 0 0 auto;
     background: {{ theme.accent_bg }};
     border-left: 4.5px solid {{ theme.primary }};
     padding: 6px 11px;
@@ -87,17 +97,33 @@
   }
   .directions strong { color: {{ theme.primary }}; }
 
-  /* ---------- Problems ---------- */
+  /* ---------- Problems: flex columns fill remaining space ---------- */
   .problems {
-    column-count: {{ layout.columns }};
-    column-gap: {{ layout.gap }}px;
-    column-rule: 1px dashed #d6d6d6;
+    flex: 1 1 auto;
+    display: flex;
+    flex-direction: row;
+    min-height: 0;
   }
+  .problem-col {
+    flex: 1 1 0;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    padding: 0 10px;
+    border-left: 1px dashed #d6d6d6;
+  }
+  .problem-col:first-child {
+    border-left: none;
+    padding-left: 0;
+  }
+  .problem-col:last-child {
+    padding-right: 0;
+  }
+
   .problem {
-    break-inside: avoid;
-    page-break-inside: avoid;
-    margin-bottom: {{ layout.row_gap }}px;
-    padding-bottom: 1px;
+    width: 100%;
+    padding-bottom: 2px;
   }
   .q-row { display: flex; align-items: flex-start; gap: 4px; }
   .num {
@@ -109,7 +135,7 @@
   .q-body { flex: 1; min-width: 0; }
   .q-text { font-weight: 700; }
 
-  /* ---------- Pattern row ---------- */
+  /* ---------- Problem inner content (same as before) ---------- */
   .pattern-row {
     display: flex;
     align-items: center;
@@ -126,7 +152,6 @@
     flex-shrink: 0;
   }
 
-  /* ---------- Image wrappers ---------- */
   .visual-html { margin: 3px 0 1px 20px; }
   .img-grid {
     display: flex;
@@ -154,7 +179,7 @@
     background: #334155;
   }
   .img-wrap.crossed::before { transform: rotate(35deg); }
-  .img-wrap.crossed::after { transform: rotate(-35deg); }
+  .img-wrap.crossed::after  { transform: rotate(-35deg); }
 
   .write-line {
     font-weight: 800;
@@ -163,7 +188,6 @@
     margin-top: 1px;
   }
 
-  /* ---------- Addition visual columns ---------- */
   .math-row {
     display: flex;
     align-items: flex-end;
@@ -205,7 +229,6 @@
     margin-bottom: 3px;
   }
 
-  /* ---------- Subtraction ---------- */
   .sub-eq {
     font-weight: 800;
     font-size: {{ layout.font_size }}pt;
@@ -218,7 +241,6 @@
     max-width: {{ layout.img_size * 5 + 8 }}px;
   }
 
-  /* ---------- Compare ---------- */
   .compare-row {
     display: flex;
     align-items: stretch;
@@ -285,27 +307,31 @@
   {% endif %}
 
   <div class="problems">
-    {% for p in problems %}
-    <div class="problem">
-      <div class="q-row">
-        <span class="num">{{ p.number }}.</span>
-        <div class="q-body">
-          {% if p.question %}<span class="q-text">{{ p.question }}</span>{% endif %}
-          {% if p.decorative_img and layout.show_visual %}
-          <img src="{{ p.decorative_img }}" alt="" style="height:{{ layout.img_size }}px;vertical-align:middle;margin-left:6px;" />
-          {% endif %}
+    {% for col in problem_columns %}
+    <div class="problem-col">
+      {% for p in col %}
+      <div class="problem">
+        <div class="q-row">
+          <span class="num">{{ p.number }}.</span>
+          <div class="q-body">
+            {% if p.question %}<span class="q-text">{{ p.question }}</span>{% endif %}
+            {% if p.decorative_img and layout.show_visual %}
+            <img src="{{ p.decorative_img }}" alt="" style="height:{{ layout.img_size }}px;vertical-align:middle;margin-left:6px;" />
+            {% endif %}
+          </div>
         </div>
+
+        {% if layout.show_visual and p.visual_html %}
+        <div class="visual-html">{{ p.visual_html | safe }}</div>
+        {% elif layout.show_visual and p.svg %}
+        <div class="visual-html">{{ p.svg | safe }}</div>
+        {% endif %}
+
+        {% if layout.work_space > 0 and not p.svg and not p.visual_html %}
+        <div class="work-space"></div>
+        {% endif %}
       </div>
-
-      {% if layout.show_visual and p.visual_html %}
-      <div class="visual-html">{{ p.visual_html | safe }}</div>
-      {% elif layout.show_visual and p.svg %}
-      <div class="visual-html">{{ p.svg | safe }}</div>
-      {% endif %}
-
-      {% if layout.work_space > 0 and not p.svg and not p.visual_html %}
-      <div class="work-space"></div>
-      {% endif %}
+      {% endfor %}
     </div>
     {% endfor %}
   </div>
