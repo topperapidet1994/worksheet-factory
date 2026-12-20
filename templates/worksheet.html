@@ -7,7 +7,7 @@
 
   @page {
     size: 8.5in 11in;
-    margin: 0.22in 0.22in 0.42in 0.22in;
+    margin: 0.24in 0.24in 0.44in 0.24in;
 
     @bottom-left {
       content: "{{ meta.footer_text }}";
@@ -32,16 +32,16 @@
     font-family: "{{ theme.font_family }}", "Nunito", Arial, sans-serif;
     color: {{ theme.text }};
     font-size: {{ layout.font_size }}pt;
-    line-height: 1.28;
+    line-height: 1.25;
   }
 
   .page-frame {
     {{ border_css | safe }}
     padding: 8px !important;
-    min-height: 10.3in;
+    height: 10.25in;
     display: flex;
     flex-direction: column;
-    box-sizing: border-box;
+    overflow: hidden;
   }
 
   .header {
@@ -64,7 +64,7 @@
     line-height: 1.1;
   }
   .subtitle {
-    font-size: {{ layout.font_size - 3 }}pt;
+    font-size: {{ [layout.font_size - 3, 8.5]|max }}pt;
     color: #555;
     margin-top: 1px;
     white-space: nowrap;
@@ -75,7 +75,7 @@
     color: #fff;
     padding: 3px 10px;
     border-radius: 16px;
-    font-size: {{ layout.font_size - 3 }}pt;
+    font-size: {{ [layout.font_size - 3, 9]|max }}pt;
     font-weight: 700;
     white-space: nowrap;
   }
@@ -86,14 +86,13 @@
     align-items: flex-end;
     gap: 12px;
     margin: 3px 0 5px 0;
-    font-size: {{ layout.font_size - 2 }}pt;
+    font-size: {{ [layout.font_size - 2, 9.5]|max }}pt;
     white-space: nowrap;
   }
   .student-info .field {
     border-bottom: 1.5px dotted #888;
     padding-bottom: 1px;
     color: #444;
-    white-space: nowrap;
   }
   .student-info .name-field  { flex: 1.6; }
   .student-info .date-field  { flex: 1.1; }
@@ -112,7 +111,7 @@
     padding: 4px 9px;
     border-radius: 4px;
     margin-bottom: 6px;
-    font-size: {{ layout.font_size - 2 }}pt;
+    font-size: {{ [layout.font_size - 2, 9.5]|max }}pt;
   }
   .directions strong { color: {{ theme.primary }}; }
 
@@ -120,16 +119,18 @@
     flex: 1 1 auto;
     display: flex;
     flex-direction: row;
-    gap: 8px;
+    gap: 10px;
     min-height: 0;
+    overflow: hidden;
   }
   .problem-col {
     flex: 1 1 0;
     min-width: 0;
     display: flex;
     flex-direction: column;
-    justify-content: space-between;
-    padding: 0 5px;
+    justify-content: space-evenly;
+    padding: 0 6px;
+    overflow: hidden;
   }
   .problem-col:first-child { padding-left: 0; }
   .problem-col:last-child  { padding-right: 0; }
@@ -137,33 +138,37 @@
 
   .problem {
     width: 100%;
+    break-inside: avoid;
+    page-break-inside: avoid;
     overflow: hidden;
-    padding-bottom: 2px;
   }
 
   .q-row {
-    position: relative;
-    padding-left: 2.65em;
-    min-height: 1.95em;
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    margin-bottom: 2px;
   }
   .num {
-    position: absolute;
-    left: 0;
-    top: -0.1em;
-    width: 1.85em;
-    height: 1.85em;
-    line-height: 1.68em;
-    text-align: center;
+    flex: 0 0 24px;
+    width: 24px;
+    height: 24px;
     border-radius: 50%;
     background: {{ theme.accent_bg }};
-    border: 2.2px solid {{ theme.primary }};
+    border: 2px solid {{ theme.primary }};
     color: {{ theme.primary }};
     font-weight: 800;
-    font-size: 0.92em;
-    box-sizing: border-box;
-    white-space: nowrap;
+    font-size: 10.5pt;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    line-height: 1;
   }
-  .q-body { display: inline; }
+  .q-body {
+    flex: 1;
+    min-width: 0;
+  }
   .q-text { font-weight: 700; }
 
   .answer-box, .answer-box-inline {
@@ -171,7 +176,7 @@
     border: 2px solid #334155;
     border-radius: 5px;
     background: #fff;
-    vertical-align: -0.2em;
+    vertical-align: -0.22em;
     margin: 0 4px;
   }
   .answer-box-inline {
@@ -181,56 +186,31 @@
   }
   .answer-box {
     min-width: 3.0em;
-    height: 1.55em;
+    height: 1.5em;
   }
   .answer-row { margin: 3px 0 1px 4px; }
 
-  .pattern-row {
-    display: flex;
-    align-items: center;
-    gap: 3px;
-    flex-wrap: wrap;
-    margin: 2px 0 1px 0;
+  .visual-html {
+    margin: 2px 0 0 31px;
+    overflow: hidden;
   }
-  .pattern-blank {
-    width: {{ layout.img_size }}px;
-    height: {{ layout.img_size }}px;
-    border: 2px solid #334155;
-    border-radius: 4px;
-    background: #fff;
-    flex-shrink: 0;
-  }
-
-  .visual-html { margin: 2px 0 1px 0; }
   .visual-html svg {
+    width: 100%;
     max-width: 100%;
+    max-height: 68px;
     height: auto;
     display: block;
   }
 
-  .img-grid {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 2px;
-    align-items: center;
-    max-width: {{ layout.img_size * 5 + 12 }}px;
+  .pattern-row { display: flex; align-items: center; gap: 3px; flex-wrap: wrap; }
+  .pattern-blank {
+    width: {{ layout.img_size }}px; height: {{ layout.img_size }}px;
+    border: 2px solid #334155; border-radius: 4px; background: #fff; flex-shrink: 0;
   }
-  .group-grid {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: center;
-    gap: 2px;
-    max-width: {{ layout.img_size * 4 + 8 }}px;
-  }
-  .img-wrap {
-    position: relative;
-    width: {{ layout.img_size }}px;
-    height: {{ layout.img_size }}px;
-    flex-shrink: 0;
-  }
-  .img-wrap img, .img-wrap svg {
-    width: 100%; height: 100%; object-fit: contain; display: block;
-  }
+  .img-grid { display: flex; flex-wrap: wrap; gap: 2px; align-items: center; max-width: {{ layout.img_size * 5 + 12 }}px; }
+  .group-grid { display: flex; flex-wrap: wrap; justify-content: center; gap: 2px; max-width: {{ layout.img_size * 4 + 8 }}px; }
+  .img-wrap { position: relative; width: {{ layout.img_size }}px; height: {{ layout.img_size }}px; flex-shrink: 0; }
+  .img-wrap img, .img-wrap svg { width: 100%; height: 100%; object-fit: contain; display: block; }
   .img-wrap.crossed { opacity: 0.35; }
   .img-wrap.crossed::before,
   .img-wrap.crossed::after {
@@ -242,84 +222,17 @@
   }
   .img-wrap.crossed::before { transform: rotate(35deg); }
   .img-wrap.crossed::after  { transform: rotate(-35deg); }
-
-  .math-row {
-    display: flex;
-    align-items: flex-end;
-    gap: 3px;
-    margin-top: 2px;
-    flex-wrap: wrap;
-  }
-  .math-col {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: flex-end;
-    flex: 0 1 auto;
-    min-width: 0;
-  }
-  .math-num {
-    font-weight: 800;
-    font-size: {{ layout.font_size + 1 }}pt;
-    line-height: 1.1;
-    margin-bottom: 1px;
-  }
-  .math-op {
-    font-weight: 800;
-    font-size: {{ layout.font_size + 2 }}pt;
-    padding-bottom: {{ layout.img_size * 0.18 }}px;
-    flex-shrink: 0;
-  }
-
-  .sub-eq {
-    font-weight: 800;
-    font-size: {{ layout.font_size }}pt;
-    margin-bottom: 2px;
-  }
-  .sub-grid {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 2px;
-    max-width: {{ layout.img_size * 5 + 12 }}px;
-  }
-
-  .compare-row {
-    display: flex;
-    align-items: stretch;
-    gap: 4px;
-    margin-top: 2px;
-  }
-  .compare-box {
-    flex: 1 1 0;
-    border: 1.5px solid #94a3b8;
-    border-radius: 7px;
-    padding: 3px 4px;
-    text-align: center;
-    background: #fff;
-    min-width: 0;
-    overflow: hidden;
-  }
-  .compare-num {
-    font-weight: 800;
-    font-size: {{ layout.font_size + 1 }}pt;
-    color: {{ theme.primary }};
-    line-height: 1.1;
-    margin-bottom: 2px;
-  }
-  .compare-box .img-grid {
-    margin: 0 auto;
-    justify-content: center;
-    max-width: {{ layout.img_size * 5 + 10 }}px;
-  }
-  .compare-blank {
-    flex: 0 0 28px;
-    align-self: center;
-    height: 28px;
-    border: 2px solid #334155;
-    border-radius: 5px;
-    background: #fff;
-  }
-
+  .math-row { display: flex; align-items: flex-end; gap: 3px; margin-top: 2px; flex-wrap: wrap; }
+  .math-col { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; flex: 0 1 auto; min-width: 0; }
+  .math-num { font-weight: 800; font-size: {{ layout.font_size + 1 }}pt; line-height: 1.1; }
+  .math-op { font-weight: 800; font-size: {{ layout.font_size + 2 }}pt; }
+  .sub-eq { font-weight: 800; font-size: {{ layout.font_size }}pt; margin-bottom: 2px; }
+  .sub-grid { display: flex; flex-wrap: wrap; gap: 2px; max-width: {{ layout.img_size * 5 + 12 }}px; }
+  .compare-row { display: flex; align-items: stretch; gap: 4px; margin-top: 2px; }
+  .compare-box { flex: 1 1 0; border: 1.5px solid #94a3b8; border-radius: 7px; padding: 3px 4px; text-align: center; background: #fff; min-width: 0; overflow: hidden; }
+  .compare-num { font-weight: 800; font-size: {{ layout.font_size + 1 }}pt; color: {{ theme.primary }}; line-height: 1.1; margin-bottom: 2px; }
+  .compare-box .img-grid { margin: 0 auto; justify-content: center; max-width: {{ layout.img_size * 5 + 10 }}px; }
+  .compare-blank { flex: 0 0 28px; align-self: center; height: 28px; border: 2px solid #334155; border-radius: 5px; background: #fff; }
   .work-space { height: {{ layout.work_space }}px; }
   .tf-wrap { display: inline-block; }
   .tf-wrap svg { max-height: {{ layout.img_size * 2.2 }}px; height: auto; display: block; }
@@ -327,13 +240,10 @@
 </head>
 <body>
 <div class="page-frame">
-
   <div class="header">
     <div class="header-left">
       <div class="title">{{ meta.title }}</div>
-      {% if meta.subtitle %}
-      <div class="subtitle">{{ meta.subtitle }}</div>
-      {% endif %}
+      {% if meta.subtitle %}<div class="subtitle">{{ meta.subtitle }}</div>{% endif %}
     </div>
     <div class="badge">{{ meta.badge }}</div>
   </div>
@@ -347,9 +257,7 @@
   {% endif %}
 
   {% if meta.directions %}
-  <div class="directions">
-    <strong>Directions:</strong> {{ meta.directions }}
-  </div>
+  <div class="directions"><strong>Directions:</strong> {{ meta.directions }}</div>
   {% endif %}
 
   <div class="problems-wrap">
@@ -366,13 +274,11 @@
             {% endif %}
           </div>
         </div>
-
         {% if layout.show_visual and p.visual_html %}
         <div class="visual-html">{{ p.visual_html | safe }}</div>
         {% elif layout.show_visual and p.svg %}
         <div class="visual-html">{{ p.svg | safe }}</div>
         {% endif %}
-
         {% if layout.work_space > 0 and not p.visual_html and not p.svg %}
         <div class="work-space"></div>
         {% endif %}
@@ -381,7 +287,6 @@
     </div>
     {% endfor %}
   </div>
-
 </div>
 </body>
 </html>
