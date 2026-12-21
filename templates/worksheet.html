@@ -7,144 +7,193 @@
 
   @page {
     size: 8.5in 11in;
-    margin: 0.45in;
+    margin: 0.36in;
+    {% if frame == "Solid" %}
+    border: 3px solid {{ theme.primary }};
+    {% elif frame == "Dashed" %}
+    border: 2.5px dashed {{ theme.primary }};
+    {% elif frame == "Double" %}
+    border: 4px double {{ theme.primary }};
+    {% elif frame == "Rounded" %}
+    border: 3px solid {{ theme.primary }};
+    {% endif %}
+    @bottom-left {
+      content: "{{ meta.footer_left }}";
+      font-family: "{{ theme.font_family }}", "Nunito", sans-serif;
+      font-size: 7.5pt;
+      color: #777;
+      padding: 0 0 6px 10px;
+    }
+    @bottom-right {
+      content: "Page {{ page_num }} · {{ meta.footer_right }}";
+      font-family: "{{ theme.font_family }}", "Nunito", sans-serif;
+      font-size: 7.5pt;
+      color: #777;
+      padding: 0 10px 6px 0;
+    }
   }
 
   * { box-sizing: border-box; }
 
-  body {
+  html, body {
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
     font-family: "{{ theme.font_family }}", "Nunito", sans-serif;
     color: {{ theme.text }};
     font-size: {{ layout.font_size }}pt;
-    margin: 0;
-    line-height: 1.35;
+    line-height: 1.25;
   }
 
-  .page-frame {
+  .sheet {
     width: 100%;
-    height: 10.05in;
-    padding: 14px 16px;
+    height: 10.22in;
+    padding: 10px 12px 6px 12px;
     display: flex;
     flex-direction: column;
-    justify-content: space-between;
-    {% if frame == "Solid" %}
-    border: 3px solid {{ theme.primary }};
-    border-radius: 8px;
-    {% elif frame == "Dashed" %}
-    border: 2.5px dashed {{ theme.primary }};
-    border-radius: 10px;
-    {% elif frame == "Double" %}
-    border: 4px double {{ theme.primary }};
-    border-radius: 4px;
-    {% elif frame == "Rounded" %}
-    border: 3px solid {{ theme.primary }};
-    border-radius: 22px;
-    {% endif %}
+    overflow: hidden;
   }
 
   .header {
     display: flex;
     justify-content: space-between;
     align-items: flex-end;
-    border-bottom: 3px solid {{ theme.primary }};
-    padding-bottom: 6px;
-    margin-bottom: 8px;
+    border-bottom: 2.5px solid {{ theme.primary }};
+    padding-bottom: 5px;
+    margin-bottom: 6px;
+    flex: 0 0 auto;
   }
-  .title { font-size: 20pt; font-weight: 700; color: {{ theme.primary }}; }
-  .subtitle { font-size: 9.5pt; color: #555; }
+  .title {
+    font-size: 18pt;
+    font-weight: 700;
+    color: {{ theme.primary }};
+    line-height: 1.1;
+  }
+  .subtitle {
+    font-size: 8.8pt;
+    color: #555;
+    margin-top: 1px;
+  }
   .badge {
     background: {{ theme.primary }};
     color: #fff;
-    padding: 3px 11px;
-    border-radius: 14px;
-    font-size: 9.5pt;
+    padding: 3px 10px;
+    border-radius: 12px;
+    font-size: 8.8pt;
     font-weight: 700;
+    white-space: nowrap;
   }
 
   .student-info {
     display: flex;
-    gap: 14px;
-    margin-bottom: 8px;
-    font-size: 10pt;
+    gap: 12px;
+    margin-bottom: 6px;
+    font-size: 9.2pt;
+    flex: 0 0 auto;
   }
-  .field { flex: 1; border-bottom: 1.5px dotted #888; padding-bottom: 2px; }
+  .field {
+    flex: 1;
+    border-bottom: 1.2px dotted #888;
+    padding-bottom: 1px;
+  }
 
   .directions {
     background: {{ theme.accent_bg }};
     border-left: 4px solid {{ theme.primary }};
-    padding: 6px 12px;
+    padding: 5px 10px;
     border-radius: 4px;
-    margin-bottom: 10px;
-    font-size: 9.5pt;
+    margin-bottom: 8px;
+    font-size: 8.8pt;
+    flex: 0 0 auto;
   }
 
   .grid {
     display: grid;
-    grid-template-columns: repeat({{ layout.columns }}, 1fr);
+    grid-template-columns: repeat({{ layout.columns }}, minmax(0, 1fr));
+    grid-template-rows: repeat({{ layout.rows }}, minmax(0, 1fr));
     gap: {{ layout.row_gap }}px {{ layout.gap }}px;
-    align-content: start;
-    flex: 1;
+    flex: 1 1 auto;
+    min-height: 0;
+    width: 100%;
+    overflow: hidden;
   }
 
   .problem {
-    border: 1px solid #e2e8f0;
+    border: 1px solid #cbd5e1;
     border-radius: 6px;
-    padding: 6px 8px;
+    padding: 5px 7px;
     background: #fff;
     position: relative;
-  }
-  .num { font-weight: 700; color: {{ theme.primary }}; margin-right: 4px; }
-  .q-text { font-weight: 600; }
-  .visual { margin-top: 4px; text-align: {{ layout.visual_align }}; }
-  .visual svg { max-height: {{ layout.max_svg_height }}px; }
-
-  .footer {
+    overflow: hidden;
     display: flex;
+    flex-direction: column;
     justify-content: space-between;
-    font-size: 8pt;
-    color: #777;
-    border-top: 1px solid #e2e2e2;
-    padding-top: 4px;
-    margin-top: 6px;
+    min-height: 0;
+  }
+
+  .q-line {
+    font-weight: 600;
+    overflow: hidden;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+  }
+  .num {
+    font-weight: 700;
+    color: {{ theme.primary }};
+    margin-right: 4px;
+  }
+
+  .visual {
+    flex: 1 1 auto;
+    min-height: 0;
+    margin-top: 3px;
+    display: flex;
+    align-items: center;
+    justify-content: {{ 'center' if layout.visual_align == 'center' else 'flex-start' }};
+    overflow: hidden;
+  }
+  .visual svg,
+  .visual img {
+    width: auto;
+    height: auto;
+    max-width: 100%;
+    max-height: {{ layout.max_svg_height }}px;
+    object-fit: contain;
   }
 </style>
 </head>
 <body>
-  <div class="page-frame">
-    <div>
-      <div class="header">
-        <div>
-          <div class="title">{{ meta.title }}</div>
-          <div class="subtitle">{{ meta.subtitle }}</div>
-        </div>
-        <div class="badge">{{ meta.badge }}</div>
+  <div class="sheet">
+    <div class="header">
+      <div>
+        <div class="title">{{ meta.title }}</div>
+        <div class="subtitle">{{ meta.subtitle }}</div>
       </div>
-
-      {% if meta.show_student_info %}
-      <div class="student-info">
-        <div class="field">Name:</div>
-        <div class="field">Date:</div>
-        <div class="field" style="max-width:120px;">Score: &nbsp;&nbsp;&nbsp; / {{ problems|length }}</div>
-      </div>
-      {% endif %}
-
-      <div class="directions"><strong>Directions:</strong> {{ meta.directions }}</div>
-
-      <div class="grid">
-        {% for p in problems %}
-        <div class="problem">
-          <div><span class="num">{{ p.number }}.</span><span class="q-text">{{ p.question }}</span></div>
-          {% if p.svg and layout.show_visual %}
-          <div class="visual">{{ p.svg | safe }}</div>
-          {% endif %}
-        </div>
-        {% endfor %}
-      </div>
+      <div class="badge">{{ meta.badge }}</div>
     </div>
 
-    <div class="footer">
-      <span>{{ meta.footer_left }}</span>
-      <span>Page {{ page_num }} · {{ meta.footer_right }}</span>
+    {% if meta.show_student_info %}
+    <div class="student-info">
+      <div class="field">Name:</div>
+      <div class="field">Date:</div>
+      <div class="field" style="max-width:115px;">Score: &nbsp;&nbsp;&nbsp; / {{ problems|length }}</div>
+    </div>
+    {% endif %}
+
+    <div class="directions"><strong>Directions:</strong> {{ meta.directions }}</div>
+
+    <div class="grid">
+      {% for p in problems %}
+      <div class="problem">
+        <div class="q-line"><span class="num">{{ p.number }}.</span><span>{{ p.question }}</span></div>
+        {% if p.svg and layout.show_visual %}
+        <div class="visual">{{ p.svg | safe }}</div>
+        {% endif %}
+      </div>
+      {% endfor %}
     </div>
   </div>
 </body>
