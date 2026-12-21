@@ -173,25 +173,47 @@ def _render_overlay_key_page(ws_pdf: bytes, pdata: Dict, key_index: int) -> "_pd
     return key_doc
 
 
-def build_combined_overlay_pdf(pages_payload: List[Dict]) -> bytes:
+def build_combined_overlay_pdf(pages_payload: List[Dict]) -> Tuple[bytes, List[bytes], List[bytes]]:
     """
     รวมใบงานและเฉลยเป็นไฟล์เดียวแบบแยกโซน:
     - หน้า 1 .. N: ใบงานทั้งหมด
     - หน้า N+1 .. 2N: เฉลยแบบเขียนทับ (ป้ายหน้าเฉลยเริ่มที่ Page 1 .. Page N)
+    พร้อมคืนค่า list ของ PDF รายหน้าเพื่อใช้ Export Showcase
     """
     out = _pdfmod.open()
-    rendered_worksheets: List[bytes] = []
+    ws_pdfs: List[bytes] = []
+    key_pdfs: List[bytes] = []
 
     for pdata in pages_payload:
         ws_pdf = render_single_page_pdf(json.dumps(pdata["ctx"], ensure_ascii=False))
-        rendered_worksheets.append(ws_pdf)
-        ws_doc = _pdfmod.open(stream=ws_pdf, filetype="pdf")
-        out.insert_pdf(ws_doc)
+        ws_pdfs.append(ws_pdf)
+        out.insert_pdf(_pdfmod.open(stream=ws_pdf, filetype="pdf"))
 
-    for idx, (pdata, ws_pdf) in enumerate(zip(pages_payload, rendered_worksheets), start=1):
+    for idx, (pdata, ws_pdf) in enumerate(zip(pages_payload, ws_pdfs), start=1):
         key_doc = _render_overlay_key_page(ws_pdf=ws_pdf, pdata=pdata, key_index=idx)
+        k_buf = io.BytesIO()
+        key_doc.save(k_buf)
+        k_bytes = k_buf.getvalue()
+        key_pdfs.append(k_bytes)
         out.insert_pdf(key_doc)
 
+    buf = io.BytesIO()
+    out.save(buf)
+    return buf.getvalue(), ws_pdfs, key_pdfs
+
+
+def build_selected_pages_pdf(selected_labels: List[str], ws_pdfs: List[bytes], key_pdfs: List[bytes]) -> bytes:
+    """คัดลอกเฉพาะหน้าที่เลือกจาก PDF ต้นฉบับโดยตรง — ขนาด 8.5×11 นิ้วและความคมชัดเหมือนเดิมทุกประการ"""
+    out = _pdfmod.open()
+    for label in selected_labels:
+        if label.startswith("Worksheet Page "):
+            idx = int(label.replace("Worksheet Page ", "").strip()) - 1
+            if 0 <= idx < len(ws_pdfs):
+                out.insert_pdf(_pdfmod.open(stream=ws_pdfs[idx], filetype="pdf"))
+        elif label.startswith("Answer Key Page "):
+            idx = int(label.replace("Answer Key Page ", "").strip()) - 1
+            if 0 <= idx < len(key_pdfs):
+                out.insert_pdf(_pdfmod.open(stream=key_pdfs[idx], filetype="pdf"))
     buf = io.BytesIO()
     out.save(buf)
     return buf.getvalue()
@@ -212,6 +234,9 @@ def get_github_storage() -> Optional[GitHubStorage]:
 
 st.session_state.setdefault("variant", 1)
 st.session_state.setdefault("combined_pdf", None)
+st.session_state.setdefault("ws_pdfs", [])
+st.session_state.setdefault("key_pdfs", [])
+st.session_state.setdefault("showcase_pdf", None)
 
 with st.sidebar:
     st.header("⚙️ Settings")
@@ -267,6 +292,9 @@ with st.sidebar:
     if st.button("🎲 New Variant (Preview)", use_container_width=True):
         st.session_state.variant += 1
         st.session_state.combined_pdf = None
+        st.session_state.ws_pdfs = []
+        st.session_state.key_pdfs = []
+        st.session_state.showcase_pdf = None
 
 
 st.title("📝 Worksheet Factory")
@@ -344,7 +372,11 @@ with col_pack:
                 p_ctx["problems"] = [x.__dict__ for x in p_list]
                 p_ctx["page_num"] = i + 1
                 payload.append({"ctx": p_ctx, "problems": p_ctx["problems"]})
-            st.session_state.combined_pdf = build_combined_overlay_pdf(payload)
+            combined_bytes, ws_list, key_list = build_combined_overlay_pdf(payload)
+            st.session_state.combined_pdf = combined_bytes
+            st.session_state.ws_pdfs = ws_list
+            st.session_state.key_pdfs = key_list
+            st.session_state.showcase_pdf = None
 
     if st.session_state.combined_pdf:
         fname = f"{topic.lower().replace(' ', '_')}_g{grade}_{pack_pages}p_keys_p1-{pack_pages}.pdf"
@@ -355,3 +387,35 @@ with col_pack:
             mime="application/pdf",
             use_container_width=True,
         )
+
+    st.divider()
+    st.subheader("🌟 Export Best Pages (Showcase PDF)")
+    if st.session_state.ws_pdfs:
+        ws_labels = [f"Worksheet Page {i}" for i in range(1, len(st.session_state.ws_pdfs) + 1)]
+        key_labels = [f"Answer Key Page {i}" for i in range(1, len(st.session_state.key_pdfs) + 1)]
+        all_labels = ws_labels + key_labels
+        default_pick = ws_labels[:1]
+
+        selected_pages = st.multiselect(
+            "Select pages to showcase (exact 8.5×11 in)",
+            options=all_labels,
+            default=default_pick,
+        )
+        if st.button("📤 Export Selected Pages PDF", use_container_width=True, disabled=not selected_pages):
+            st.session_state.showcase_pdf = build_selected_pages_pdf(
+                selected_pages,
+                st.session_state.ws_pdfs,
+                st.session_state.key_pdfs,
+            )
+
+        if st.session_state.showcase_pdf:
+            sfname = f"{topic.lower().replace(' ', '_')}_g{grade}_showcase_{len(selected_pages)}p.pdf"
+            st.download_button(
+                "⬇️ Download Showcase PDF",
+                data=st.session_state.showcase_pdf,
+                file_name=sfname,
+                mime="application/pdf",
+                use_container_width=True,
+            )
+    else:
+        st.caption("Generate a pack first to pick specific pages for your showcase PDF.")
