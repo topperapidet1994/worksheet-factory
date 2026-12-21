@@ -1,7 +1,6 @@
 """
 generators.py
 เครื่องสร้างโจทย์ใบงานตามหลักสูตร US (Pre-K – Grade 5) สำหรับ TpT
-คงหัวข้อเดิมและเพิ่มหัวข้อย่อยแยกตามช่วงวัย
 """
 import math
 import random
@@ -17,14 +16,13 @@ class Problem:
     answer: str
     svg: Optional[str] = None
     sub_svgs: List[str] = field(default_factory=list)
-    overlay_text: Optional[str] = None  # ใช้สำหรับเฉลยแบบซ้อนทับบนใบงาน
+    overlay_text: Optional[str] = None
 
 
 NAMES = ["Anna", "Ben", "Cara", "Dan", "Emma", "Finn", "Gina", "Hugo", "Ivy", "Jack", "Lily", "Max"]
 ITEMS = ["apples", "pencils", "stickers", "cookies", "books", "marbles", "crayons", "oranges", "balloons"]
 PLACES = ["park", "library", "classroom", "garden", "store", "playground"]
 
-# หัวข้อย่อยแยกตามระดับชั้น (US Common Core / TpT style)
 GRADE_TOPICS: Dict[str, List[str]] = {
     "Pre-K": [
         "Counting (1–5)",
@@ -89,12 +87,6 @@ GRADE_TOPICS: Dict[str, List[str]] = {
     ],
 }
 
-ALL_TOPICS: List[str] = []
-for _g, _ts in GRADE_TOPICS.items():
-    for _t in _ts:
-        if _t not in ALL_TOPICS:
-            ALL_TOPICS.append(_t)
-
 
 def recommended_problem_count(grade: str, topic: str) -> int:
     """จำนวนข้อที่เหมาะสมกับช่วงวัยและหัวข้อ (Auto-fit)"""
@@ -106,11 +98,9 @@ def recommended_problem_count(grade: str, topic: str) -> int:
         return 12 if topic in ("Word Problems", "Fractions (Halves & Quarters)") else 16
     if grade == "2":
         return 12 if topic == "Word Problems" else 20
-    if grade == "3":
+    if grade in ("3", "4", "5"):
         return 12 if topic == "Word Problems" else 24
-    if grade == "4":
-        return 12 if topic == "Word Problems" else 24
-    return 12 if topic == "Word Problems" else 24
+    return 16
 
 
 def _safe_range(level: str) -> Tuple[int, int]:
@@ -127,7 +117,6 @@ def _safe_range(level: str) -> Tuple[int, int]:
 
 
 def _attach_custom_image(prob: Problem, custom_images: Optional[List[str]], use_visual: bool) -> Problem:
-    """แนบรูปจาก GitHub (data URI) หากผู้ใช้เลือกหมวดภาพเอง"""
     if use_visual and custom_images:
         uri = random.choice(custom_images)
         img_html = (
@@ -235,7 +224,8 @@ def gen_word_problems(n=10, level="2", use_visual=True, custom_images=None):
         kind = random.choice(["add", "sub", "mul"])
 
         if kind == "add" or level in ("Pre-K", "K", "1"):
-            a, b = random.randint(1, 10 if level in ("Pre-K", "K") else 20), random.randint(1, 5 if level in ("Pre-K", "K") else 15)
+            a = random.randint(1, 10 if level in ("Pre-K", "K") else 20)
+            b = random.randint(1, 5 if level in ("Pre-K", "K") else 15)
             q = f"{name} has {a} {item}. {name} gets {b} more at the {place}. How many {item} does {name} have now?"
             ans_val = a + b
             svg = ill.bar_model([a, b], total=ans_val) if use_visual else None
