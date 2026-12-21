@@ -1,250 +1,272 @@
-"""
-app.py — Worksheet Factory (Streamlit UI)
-Controls on top of main (no sidebar), as requested.
-"""
+import hashlib
 import io
 import json
-import hashlib
 import zipfile
+from typing import Dict, List, Optional
 
 import streamlit as st
 from jinja2 import Environment, FileSystemLoader
 from weasyprint import HTML
 
 try:
-    import pymupdf
-    _pdfmod = pymupdf
+    import pymupdf as _pdfmod
 except ImportError:
     import fitz as _pdfmod
 
 import generators
+from github_storage import GitHubStorage, url_to_data_uri
 
 st.set_page_config(page_title="📝 Worksheet Factory", page_icon="📝", layout="wide")
 
-# ============================================================
-# Config tables
-# ============================================================
+FONT_OPTIONS = ["Nunito", "Comic Neue", "Fredoka"]
+FRAME_OPTIONS = ["None", "Solid", "Dashed", "Double", "Rounded"]
+BATCH_CHOICES = list(range(10, 101, 10))  # 10, 20, ..., 100
+
 THEMES = {
-    "Classic Blue":  {"primary": "#2c5aa0", "accent_bg": "#e8f0fb", "text": "#1a1a1a", "font_family": "Nunito"},
-    "Forest Green":  {"primary": "#2e7d4f", "accent_bg": "#e8f5ec", "text": "#1a1a1a", "font_family": "Nunito"},
-    "Sunny Orange":  {"primary": "#d97706", "accent_bg": "#fff4e6", "text": "#1a1a1a", "font_family": "Nunito"},
-    "Berry Pink":    {"primary": "#be185d", "accent_bg": "#fce7f3", "text": "#1a1a1a", "font_family": "Nunito"},
-    "Royal Purple":  {"primary": "#6d28d9", "accent_bg": "#ede9fe", "text": "#1a1a1a", "font_family": "Nunito"},
-    "Comic Fun":     {"primary": "#e11d48", "accent_bg": "#fff1f2", "text": "#1a1a1a", "font_family": "Comic Neue"},
-    "Black & White": {"primary": "#000000", "accent_bg": "#f4f4f4", "text": "#000000", "font_family": "Nunito"},
+    "Classic Blue":  {"primary": "#2c5aa0", "accent_bg": "#e8f0fb", "text": "#1a1a1a"},
+    "Forest Green":  {"primary": "#2e7d4f", "accent_bg": "#e8f5ec", "text": "#1a1a1a"},
+    "Sunny Orange":  {"primary": "#d97706", "accent_bg": "#fff4e6", "text": "#1a1a1a"},
+    "Berry Pink":    {"primary": "#be185d", "accent_bg": "#fce7f3", "text": "#1a1a1a"},
+    "Royal Purple":  {"primary": "#6d28d9", "accent_bg": "#ede9fe", "text": "#1a1a1a"},
+    "Comic Fun":     {"primary": "#e11d48", "accent_bg": "#fff1f2", "text": "#1a1a1a"},
+    "Black & White": {"primary": "#000000", "accent_bg": "#f4f4f4", "text": "#000000"},
 }
 
-LAYOUTS = {
-    "2 Columns (Recommended)": {
-        "columns": 2, "gap": 22, "row_gap": 16, "font_size": 12,
-        "work_space": 0, "show_visual": True, "visual_align": "left",
-        "max_svg_height": 90, "ak_columns": 3,
-    },
-    "3 Columns (Compact)": {
-        "columns": 3, "gap": 18, "row_gap": 12, "font_size": 11,
-        "work_space": 0, "show_visual": True, "visual_align": "left",
-        "max_svg_height": 75, "ak_columns": 4,
-    },
-    "1 Column (Spacious)": {
-        "columns": 1, "gap": 0, "row_gap": 26, "font_size": 13,
-        "work_space": 20, "show_visual": True, "visual_align": "center",
-        "max_svg_height": 120, "ak_columns": 2,
-    },
-}
-
-GRADES = ["K", "1", "2", "3", "4", "5"]
-TOPICS = list(generators.GENERATOR_MAP.keys())
-
-DIRECTIONS = {
-    "Addition":         "Add to find the sum. Write your answer on the blank.",
-    "Subtraction":      "Subtract to find the difference. Write your answer on the blank.",
-    "Multiplication":   "Find each product. Write your answer on the blank.",
-    "Division":         "Find each quotient. Write your answer on the blank.",
-    "Mixed Operations": "Solve each problem. Write your answer on the blank.",
-    "Word Problems":    "Read each problem carefully. Show your work and write your answer.",
-    "Fractions":        "Identify the fraction shown. Write your answer in simplest form.",
-    "Telling Time":     "Look at each clock. Write the time shown.",
-    "Place Value":      "Count the base-ten blocks. Write the number shown.",
-}
-
+GRADES = ["Pre-K", "K", "1", "2", "3", "4", "5"]
 env = Environment(loader=FileSystemLoader("templates"))
 
 
-# ============================================================
-# Rendering helpers (cached)
-# ============================================================
+def compute_layout(grade: str, n_problems: int, use_visual: bool) -> Dict:
+    """คำนวณเลย์เอาต์ให้พอดีหน้า 8.5x11 นิ้วตามช่วงวัยและจำนวนข้อ"""
+    if n_problems <= 8:
+        cols = 1 if grade in ("Pre-K", "K") else 2
+        font_size, row_gap, gap, max_svg = 13, 12, 16, 120
+    elif n_problems <= 16:
+        cols = 2
+        font_size, row_gap, gap, max_svg = 11.5, 10, 14, 90
+    else:
+        cols = 3
+        font_size, row_gap, gap, max_svg = 10, 8, 12, 70
+    return {
+        "columns": cols,
+        "gap": gap,
+        "row_gap": row_gap,
+        "font_size": font_size,
+        "show_visual": use_visual,
+        "visual_align": "center" if cols == 1 else "left",
+        "max_svg_height": max_svg,
+    }
+
+
 @st.cache_data(show_spinner=False)
-def render_pdf(template_name: str, ctx_json: str) -> bytes:
-    """Render Jinja2 HTML → PDF bytes (cached)."""
+def render_single_page_pdf(ctx_json: str) -> bytes:
     ctx = json.loads(ctx_json)
-    html = env.get_template(template_name).render(**ctx)
+    html = env.get_template("worksheet.html").render(**ctx)
     return HTML(string=html, base_url=".").write_pdf()
 
 
-def first_page_png(pdf_bytes: bytes, dpi: int = 110) -> bytes:
-    """Convert page 1 of PDF → PNG bytes for preview."""
+def pdf_to_png(pdf_bytes: bytes, dpi: int = 120) -> bytes:
     doc = _pdfmod.open(stream=pdf_bytes, filetype="pdf")
-    pix = doc[0].get_pixmap(dpi=dpi)
-    return pix.tobytes("png")
+    return doc[0].get_pixmap(dpi=dpi).tobytes("png")
 
 
-def pdf_page_count(pdf_bytes: bytes) -> int:
-    doc = _pdfmod.open(stream=pdf_bytes, filetype="pdf")
-    return doc.page_count
+def build_combined_overlay_pdf(pages_payload: List[Dict]) -> bytes:
+    """
+    รวมใบงานและเฉลยเป็นไฟล์เดียว:
+    เรียง หน้า i (ใบงาน) ตามด้วย หน้า i+1 (ใบงานเดิม + เฉลยเขียนทับบนแต่ละข้อ)
+    """
+    out = _pdfmod.open()
+    for pdata in pages_payload:
+        ws_pdf = render_single_page_pdf(json.dumps(pdata["ctx"], ensure_ascii=False))
+        ws_doc = _pdfmod.open(stream=ws_pdf, filetype="pdf")
+        out.insert_pdf(ws_doc)
+
+        # หน้าเฉลยซ้อนทับบนใบงาน
+        key_doc = _pdfmod.open(stream=ws_pdf, filetype="pdf")
+        page = key_doc[0]
+        problems = pdata["problems"]
+        cols = pdata["ctx"]["layout"]["columns"]
+        rect = page.rect
+        grid_top = 155
+        grid_bottom = rect.height - 65
+        usable_h = max(grid_bottom - grid_top, 120)
+        rows = max((len(problems) + cols - 1) // cols, 1)
+        cell_w = (rect.width - 96) / cols
+        cell_h = usable_h / rows
+
+        for idx, pr in enumerate(problems):
+            r = idx // cols
+            c = idx % cols
+            x = 58 + c * cell_w + cell_w - 86
+            y = grid_top + r * cell_h + 24
+            ans_txt = f"ANS: {pr['answer']}"
+            box = _pdfmod.Rect(x, y - 12, x + 82, y + 6)
+            page.draw_rect(box, color=(0.85, 0.1, 0.1), fill=(1, 0.96, 0.96), width=0.8)
+            page.insert_text((x + 4, y), ans_txt, fontsize=8.5, color=(0.7, 0.05, 0.05))
+
+        out.insert_pdf(key_doc)
+
+    buf = io.BytesIO()
+    out.save(buf)
+    return buf.getvalue()
+
+
+def get_github_storage() -> Optional[GitHubStorage]:
+    gh_cfg = st.secrets.get("github", {}) if hasattr(st, "secrets") else {}
+    token = gh_cfg.get("token")
+    repo = gh_cfg.get("repo")
+    branch = gh_cfg.get("branch", "main")
+    if token and repo:
+        return GitHubStorage(token=token, repo=repo, branch=branch)
+    return None
 
 
 # ============================================================
-# Header
+# Sidebar Controls (ฝั่งซ้าย ไม่ต้องเลื่อนตรงพรีวิว)
+# ============================================================
+st.session_state.setdefault("variant", 1)
+st.session_state.setdefault("batch_pages", 10)
+st.session_state.setdefault("combined_pdf", None)
+
+with st.sidebar:
+    st.header("⚙️ Settings")
+    grade = st.selectbox("🎓 Grade (US)", GRADES, index=2)
+    topics_for_grade = generators.GRADE_TOPICS[grade]
+    topic = st.selectbox("📚 Topic", topics_for_grade)
+
+    auto_count = st.checkbox("Auto problem count for age", value=True)
+    rec_n = generators.recommended_problem_count(grade, topic)
+    n_problems = rec_n if auto_count else st.number_input("🔢 Problems", min_value=4, max_value=30, value=rec_n)
+
+    theme_name = st.selectbox("🎨 Theme", list(THEMES.keys()))
+    use_visual = st.checkbox("🖼️ Use Visuals (SVG / Images)", value=True)
+
+    st.divider()
+    st.subheader("☁️ GitHub Image Library")
+    storage = get_github_storage()
+    selected_uris: List[str] = []
+
+    if storage:
+        cats = storage.list_categories()
+        cat_choice = st.selectbox("Category", ["(None — SVG only)"] + cats + ["+ New Category"])
+        if cat_choice == "+ New Category":
+            new_cat = st.text_input("New category name", value="animals")
+        else:
+            new_cat = cat_choice
+
+        uploaded_files = st.file_uploader(
+            "Upload images to GitHub",
+            type=["png", "jpg", "jpeg", "svg", "webp"],
+            accept_multiple_files=True,
+        )
+        if uploaded_files and st.button("⬆️ Save to GitHub", use_container_width=True):
+            target_cat = new_cat if new_cat not in ("(None — SVG only)", "+ New Category") else "general"
+            for uf in uploaded_files:
+                storage.upload_image(target_cat, uf.name, uf.getvalue())
+            st.success(f"Uploaded {len(uploaded_files)} file(s) to {target_cat}")
+            st.rerun()
+
+        if cat_choice in cats:
+            imgs = storage.list_images(cat_choice)
+            picked = st.multiselect(
+                "Pick images to include",
+                options=[im["name"] for im in imgs],
+                default=[im["name"] for im in imgs[:4]],
+            )
+            url_map = {im["name"]: im["download_url"] for im in imgs if im.get("download_url")}
+            for name in picked:
+                uri = url_to_data_uri(url_map[name])
+                if uri:
+                    selected_uris.append(uri)
+    else:
+        st.caption("Add `[github] token` & `repo` in `.streamlit/secrets.toml` to enable uploads.")
+
+    st.divider()
+    if st.button("🎲 New Variant (Preview)", use_container_width=True):
+        st.session_state.variant += 1
+        st.session_state.combined_pdf = None
+
+
+# ============================================================
+# Main Review Area (พรีวิว 1 หน้า + ดรอปดาวน์ฟอนต์/กรอบ + Batch 10–100)
 # ============================================================
 st.title("📝 Worksheet Factory")
-st.caption("Generate beautiful K–5 worksheets + answer keys in seconds. Built for TPT sellers.")
 
-# ============================================================
-# Top controls (dropdowns on top of main — no sidebar)
-# ============================================================
-st.markdown("##### ⚙️ Settings")
+top_a, top_b, top_c = st.columns([1.4, 1.4, 2.2])
+with top_a:
+    font_family = st.selectbox("🔤 Font", FONT_OPTIONS, index=0)
+with top_b:
+    frame_style = st.selectbox("🖼️ Frame", FRAME_OPTIONS, index=1)
+with top_c:
+    st.caption(f"8.5×11 in · Grade **{grade}** · **{topic}** · Variant **#{st.session_state.variant}**")
 
-c1, c2, c3, c4, c5, c6 = st.columns([2.2, 1, 1.6, 1.9, 1.2, 1])
-
-with c1:
-    topic = st.selectbox("📚 Topic", TOPICS, key="topic")
-with c2:
-    grade = st.selectbox("🎓 Grade", GRADES, index=2, key="grade")
-with c3:
-    theme_name = st.selectbox("🎨 Theme", list(THEMES.keys()), key="theme")
-with c4:
-    layout_name = st.selectbox("📐 Layout", list(LAYOUTS.keys()), key="layout")
-with c5:
-    n_problems = st.number_input("🔢 Problems", min_value=5, max_value=40, value=20, step=1, key="n_problems")
-with c6:
-    use_visual = st.checkbox("🖼️ Visuals", value=True, key="use_visual")
-
-# --- Variant controls ---
-st.session_state.setdefault("variant", 1)
-
-
-def _bump_variant():
-    st.session_state.variant = st.session_state.variant + 1
-
-
-d1, d2, d3 = st.columns([1.2, 1.2, 4])
-with d1:
-    st.button("🎲 New Problems", on_click=_bump_variant, use_container_width=True)
-with d2:
-    st.number_input("Variant #", min_value=1, max_value=9999, step=1, key="variant")
-with d3:
-    st.caption(
-        f"Variant **#{st.session_state.variant}** — click 🎲 for fresh questions. "
-        "Changing Theme or Layout keeps the same questions."
-    )
-
-# ============================================================
-# Seed (deterministic — theme/layout don't affect problems)
-# ============================================================
-seed_str = f"{topic}|{grade}|{st.session_state.variant}|{n_problems}"
-seed = int(hashlib.md5(seed_str.encode()).hexdigest()[:8], 16)
-
-# ============================================================
-# Generate problems + render PDFs
-# ============================================================
-with st.spinner("Generating worksheet…"):
-    problems = generators.generate(topic, int(n_problems), grade, use_visual, seed=seed)
-
-    theme = THEMES[theme_name]
-    layout = LAYOUTS[layout_name]
-
-    ctx = {
-        "problems": [p.__dict__ for p in problems],
-        "theme": theme,
-        "layout": layout,
-        "meta": {
-            "title": topic,
-            "subtitle": f"Grade {grade} · Math Practice",
-            "badge": f"Grade {grade}",
-            "directions": DIRECTIONS.get(topic, "Solve each problem."),
-            "footer_left": "© Your Store · Personal & Classroom Use Only",
-            "footer_right": "worksheet-factory.streamlit.app",
-            "show_student_info": True,
-        },
-    }
-
-    ctx_json = json.dumps(ctx, ensure_ascii=False)
-    worksheet_pdf = render_pdf("worksheet.html", ctx_json)
-    answer_pdf = render_pdf("answer_key.html", ctx_json)
-
-# ============================================================
-# Summary
-# ============================================================
-try:
-    n_pages = pdf_page_count(worksheet_pdf)
-    pages_txt = f"**{n_pages}** page(s)"
-except Exception:
-    pages_txt = "?"
-
-st.info(
-    f"**{topic}** · Grade **{grade}** · **{len(problems)}** problems · "
-    f"{pages_txt} · Theme: **{theme_name}** · Layout: **{layout_name}**"
+layout = compute_layout(grade, int(n_problems), use_visual)
+seed_val = int(hashlib.md5(f"{topic}|{grade}|{st.session_state.variant}|{n_problems}".encode()).hexdigest()[:8], 16)
+problems = generators.generate(
+    topic=topic,
+    n=int(n_problems),
+    level=grade,
+    use_visual=use_visual,
+    seed=seed_val,
+    custom_images=selected_uris if selected_uris else None,
 )
 
-# ============================================================
-# Preview + Downloads
-# ============================================================
-left, right = st.columns([2.2, 1])
+theme_cfg = dict(THEMES[theme_name])
+theme_cfg["font_family"] = font_family
 
-with left:
-    st.subheader("👁️ Preview (Page 1)")
-    try:
-        preview_png = first_page_png(worksheet_pdf, dpi=110)
-        st.image(preview_png, use_container_width=True)
-    except Exception as e:
-        st.warning(f"Preview unavailable: {e}")
+preview_ctx = {
+    "problems": [p.__dict__ for p in problems],
+    "theme": theme_cfg,
+    "layout": layout,
+    "frame": frame_style,
+    "page_num": 1,
+    "meta": {
+        "title": topic,
+        "subtitle": f"Grade {grade} · US Curriculum Practice",
+        "badge": f"Grade {grade}",
+        "directions": "Solve each problem carefully. Write your answer on the blank.",
+        "footer_left": "© Happy Paws Learning · Classroom Use Only",
+        "footer_right": "8.5×11 in",
+        "show_student_info": True,
+    },
+}
 
-with right:
-    st.subheader("⬇️ Downloads")
+preview_pdf = render_single_page_pdf(json.dumps(preview_ctx, ensure_ascii=False))
+preview_png = pdf_to_png(preview_pdf, dpi=130)
 
-    safe_topic = topic.lower().replace(" ", "_")
-    base = f"{safe_topic}_grade{grade}_v{st.session_state.variant:02d}"
+col_prev, col_pack = st.columns([2.2, 1])
+with col_prev:
+    st.subheader("👁️ Preview (1 Page Only — Exact PDF)")
+    st.image(preview_png, use_container_width=True)
 
-    st.download_button(
-        "📄 Worksheet PDF",
-        data=worksheet_pdf,
-        file_name=f"{base}_worksheet.pdf",
-        mime="application/pdf",
-        use_container_width=True,
-    )
+with col_pack:
+    st.subheader("📦 Generate Pack (10–100 Pages)")
+    pack_pages = st.selectbox("Pages count", BATCH_CHOICES, index=0)
+    if st.button("🚀 Generate Combined PDF", type="primary", use_container_width=True):
+        payload = []
+        with st.spinner(f"Building {pack_pages} worksheet pages + overlaid answer pages..."):
+            for i in range(pack_pages):
+                p_seed = seed_val + (i * 7919)
+                p_list = generators.generate(
+                    topic=topic,
+                    n=int(n_problems),
+                    level=grade,
+                    use_visual=use_visual,
+                    seed=p_seed,
+                    custom_images=selected_uris if selected_uris else None,
+                )
+                p_ctx = dict(preview_ctx)
+                p_ctx["problems"] = [x.__dict__ for x in p_list]
+                p_ctx["page_num"] = i + 1
+                payload.append({"ctx": p_ctx, "problems": p_ctx["problems"]})
+            st.session_state.combined_pdf = build_combined_overlay_pdf(payload)
 
-    st.download_button(
-        "🔑 Answer Key PDF",
-        data=answer_pdf,
-        file_name=f"{base}_answer_key.pdf",
-        mime="application/pdf",
-        use_container_width=True,
-    )
-
-    # Bundle ZIP
-    zip_buf = io.BytesIO()
-    with zipfile.ZipFile(zip_buf, "w", zipfile.ZIP_DEFLATED) as zf:
-        zf.writestr(f"{base}_worksheet.pdf", worksheet_pdf)
-        zf.writestr(f"{base}_answer_key.pdf", answer_pdf)
-    st.download_button(
-        "📦 Both (ZIP)",
-        data=zip_buf.getvalue(),
-        file_name=f"{base}_bundle.zip",
-        mime="application/zip",
-        use_container_width=True,
-    )
-
-    st.caption(
-        f"Worksheet: {len(worksheet_pdf)//1024} KB · "
-        f"Answer key: {len(answer_pdf)//1024} KB"
-    )
-
-# ============================================================
-# Footer
-# ============================================================
-st.markdown("---")
-st.caption(
-    "💡 **Tip:** Same settings = same worksheet (deterministic seed). "
-    "Click 🎲 **New Problems** or change **Variant #** to get fresh questions. "
-    "Changing Theme/Layout keeps your current problems intact."
-)
+    if st.session_state.combined_pdf:
+        fname = f"{topic.lower().replace(' ', '_')}_g{grade}_{pack_pages}p_with_overlay_keys.pdf"
+        st.download_button(
+            "⬇️ Download Combined PDF",
+            data=st.session_state.combined_pdf,
+            file_name=fname,
+            mime="application/pdf",
+            use_container_width=True,
+        )
