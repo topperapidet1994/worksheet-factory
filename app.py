@@ -34,17 +34,6 @@ THEMES = {
 }
 
 GRADES = ["Pre-K", "K", "1", "2", "3", "4", "5"]
-
-FALLBACK_GRADE_TOPICS: Dict[str, List[str]] = {
-    "Pre-K": ["Counting (1–5)", "Ten Frames (1–10)", "Shapes Recognition", "Visual Addition (Within 5)", "Visual Subtraction (Within 5)"],
-    "K": ["Addition", "Subtraction", "Ten Frames & Counting", "Place Value", "Telling Time", "Shapes & Attributes", "Word Problems"],
-    "1": ["Addition", "Subtraction", "Mixed Operations", "Place Value", "Telling Time", "Word Problems", "Fractions (Halves & Quarters)"],
-    "2": ["Addition", "Subtraction", "Multiplication", "Mixed Operations", "Place Value", "Telling Time", "Fractions", "Word Problems"],
-    "3": ["Multiplication", "Division", "Mixed Operations", "Fractions", "Place Value", "Telling Time", "Word Problems"],
-    "4": ["Multiplication", "Division", "Mixed Operations", "Fractions", "Place Value", "Word Problems", "Telling Time"],
-    "5": ["Mixed Operations", "Multiplication", "Division", "Fractions", "Place Value", "Word Problems"],
-}
-
 env = Environment(loader=FileSystemLoader("templates"))
 
 
@@ -52,24 +41,14 @@ def get_grade_topics(grade: str) -> List[str]:
     gen_map = getattr(generators, "GRADE_TOPICS", None)
     if isinstance(gen_map, dict) and grade in gen_map:
         return list(gen_map[grade])
-    if grade in FALLBACK_GRADE_TOPICS:
-        available = set(getattr(generators, "GENERATOR_MAP", {}).keys())
-        filtered = [t for t in FALLBACK_GRADE_TOPICS[grade] if t in available]
-        return filtered or list(available)
-    return list(getattr(generators, "GENERATOR_MAP", {}).keys())
+    return ["Addition", "Subtraction", "Multiplication", "Division", "Word Problems"]
 
 
 def get_recommended_count(grade: str, topic: str) -> int:
     fn = getattr(generators, "recommended_problem_count", None)
     if callable(fn):
         return int(fn(grade, topic))
-    if topic == "Telling Time":
-        return 10
-    if grade in ("Pre-K", "K"):
-        return 8
-    if grade == "1":
-        return 12
-    return 16
+    return 12
 
 
 def safe_generate_problems(
@@ -88,41 +67,36 @@ def safe_generate_problems(
 
 
 def compute_layout(grade: str, topic: str, n_problems: int, use_visual: bool) -> Dict:
-    """คำนวณคอลัมน์ แถว และความสูง SVG ให้พอดีหน้า 8.5x11 นิ้วทุกเรื่อง"""
-    has_tall_visual = use_visual and topic in (
-        "Telling Time",
-        "Fractions",
-        "Fractions (Halves & Quarters)",
-        "Place Value",
-        "Shapes Recognition",
-        "Shapes & Attributes",
-    )
+    """คำนวณเลย์เอาต์ให้ขนาดเหมาะกับวัย และเต็มหน้าแบบไม่เหลือช่องโหว่"""
+    typo_fn = getattr(generators, "grade_typography", None)
+    typo = typo_fn(grade) if callable(typo_fn) else {"base_pt": 12.0, "header_pt": 19.0, "svg_scale": 1.0}
+
+    t = topic.lower()
+    has_tall_visual = use_visual and any(k in t for k in ("time", "fraction", "shape", "ten frames", "counting", "more or less"))
 
     if has_tall_visual:
         cols = 2 if n_problems <= 12 else 3
-    elif n_problems <= 6:
-        cols = 1 if grade in ("Pre-K", "K") else 2
-    elif n_problems <= 14:
+    elif grade in ("Pre-K", "K") and n_problems <= 6:
+        cols = 2
+    elif n_problems <= 12:
         cols = 2
     else:
         cols = 3
 
     rows = max(1, math.ceil(n_problems / cols))
-
-    # ความสูงพื้นที่กริดโดยประมาณ (points) บนหน้า 8.5x11in
-    grid_h = 610.0
-    row_gap = 6 if rows >= 6 else 8
+    grid_h = 615.0
+    row_gap = 6 if rows >= 5 else 8
     gap = 8 if cols == 3 else 12
     cell_h = (grid_h - row_gap * max(rows - 1, 0)) / rows
 
-    if cell_h < 85:
-        font_size, max_svg = 9.0, max(36, int(cell_h - 32))
-    elif cell_h < 125:
-        font_size, max_svg = 10.0, max(52, int(cell_h - 38))
-    elif cell_h < 185:
-        font_size, max_svg = 11.0, max(78, int(cell_h - 46))
-    else:
-        font_size, max_svg = 12.0, max(96, int(cell_h - 54))
+    # ปรับฟอนต์ตามวัย แต่ลดลงเล็กน้อยถ้าเซลล์แคบมากเพื่อไม่ให้ล้น
+    age_pt = float(typo["base_pt"])
+    cap_pt = 9.8 if cell_h < 95 else (11.2 if cell_h < 130 else 17.5)
+    font_size = round(min(age_pt, cap_pt), 1)
+
+    svg_scale = float(typo.get("svg_scale", 1.0))
+    base_svg = max(44, int(cell_h - (font_size * 2.4 + 14)))
+    max_svg = max(44, min(int(cell_h - 32), int(base_svg * svg_scale)))
 
     return {
         "columns": cols,
@@ -130,6 +104,7 @@ def compute_layout(grade: str, topic: str, n_problems: int, use_visual: bool) ->
         "gap": gap,
         "row_gap": row_gap,
         "font_size": font_size,
+        "header_pt": float(typo["header_pt"]),
         "show_visual": use_visual,
         "visual_align": "center" if (cols == 1 or has_tall_visual) else "left",
         "max_svg_height": max_svg,
@@ -149,10 +124,6 @@ def pdf_to_png(pdf_bytes: bytes, dpi: int = 120) -> bytes:
 
 
 def build_combined_overlay_pdf(pages_payload: List[Dict]) -> bytes:
-    """
-    รวมใบงานและเฉลยเป็นไฟล์เดียว:
-    เรียง หน้า i (ใบงาน) ตามด้วย หน้า i+1 (ใบงานเดิม + กล่องเฉลยซ้อนทับมุมขวาบนของการ์ด)
-    """
     out = _pdfmod.open()
     for pdata in pages_payload:
         ws_pdf = render_single_page_pdf(json.dumps(pdata["ctx"], ensure_ascii=False))
@@ -166,8 +137,7 @@ def build_combined_overlay_pdf(pages_payload: List[Dict]) -> bytes:
         cols = max(1, int(layout["columns"]))
         rows = max(1, int(layout.get("rows", math.ceil(max(len(problems), 1) / cols))))
 
-        # อ้างอิงกรอบกริดจริงภายในหน้า 8.5x11in (612x792 pt)
-        margin_x = 26.0 + 12.0
+        margin_x = 36.0
         gap_x = float(layout.get("gap", 10))
         gap_y = float(layout.get("row_gap", 8))
         grid_left = margin_x
@@ -185,15 +155,13 @@ def build_combined_overlay_pdf(pages_payload: List[Dict]) -> bytes:
                 break
             cx = grid_left + c * (cell_w + gap_x)
             cy = grid_top + r * (cell_h + gap_y)
-
-            box_w = min(78.0, max(54.0, cell_w * 0.34))
+            box_w = min(84.0, max(56.0, cell_w * 0.35))
             box_h = 15.0
             x0 = cx + cell_w - box_w - 4.0
             y0 = cy + 3.0
             rect = _pdfmod.Rect(x0, y0, x0 + box_w, y0 + box_h)
-
             page.draw_rect(rect, color=(0.82, 0.1, 0.1), fill=(1.0, 0.96, 0.96), width=0.7)
-            ans_txt = str(pr.get("answer", ""))[:10]
+            ans_txt = str(pr.get("answer", ""))[:12]
             page.insert_text((x0 + 3.5, y0 + 11.0), f"ANS: {ans_txt}", fontsize=7.5, color=(0.68, 0.05, 0.05))
 
         out.insert_pdf(key_doc)
@@ -240,10 +208,7 @@ with st.sidebar:
     if storage:
         cats = storage.list_categories()
         cat_choice = st.selectbox("Category", ["(None — SVG only)"] + cats + ["+ New Category"])
-        if cat_choice == "+ New Category":
-            new_cat = st.text_input("New category name", value="animals")
-        else:
-            new_cat = cat_choice
+        new_cat = st.text_input("New category name", value="animals") if cat_choice == "+ New Category" else cat_choice
 
         uploaded_files = st.file_uploader(
             "Upload images to GitHub",
