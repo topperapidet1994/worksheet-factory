@@ -3,11 +3,11 @@
 <head>
 <meta charset="UTF-8">
 <style>
-  @import url('https://fonts.googleapis.com/css2?family=Comic+Neue:wght@400;700&family=Fredoka:wght@500;600;700&family=Nunito:wght@400;600;700;800&family=Poppins:wght@400;600;700&family=Quicksand:wght@500;600;700&family=Patrick+Hand&family=Schoolbell&family=Baloo+2:wght@500;700&display=swap');
+  @import url('https://fonts.googleapis.com/css2?family=Comic+Neue:wght@400;700&family=Fredoka:wght@500;600;700&family=Nunito:wght@400;600;700&display=swap');
 
   @page {
     size: Letter;
-    margin: 0.40in 0.44in 0.60in 0.44in;
+    margin: 0.6in;
   }
 
   * { box-sizing: border-box; }
@@ -15,235 +15,98 @@
   body {
     font-family: "{{ theme.font_family }}", "Comic Neue", "Nunito", sans-serif;
     color: {{ theme.text }};
-    font-size: {{ layout.font_size }}pt;
+    font-size: 13pt;
     margin: 0;
-    line-height: 1.4;
-  }
-
-  .page-frame {
-    {{ border_css | safe }}
-    min-height: 9.88in;
-    display: flex;
-    flex-direction: column;
   }
 
   .header {
     display: flex;
     justify-content: space-between;
-    align-items: flex-end;
-    border-bottom: 3.5px solid #dc2626;
-    padding-bottom: 7px;
-    margin-bottom: 10px;
-    gap: 10px;
+    align-items: center;
+    border-bottom: 3.5px solid {{ theme.primary }};
+    padding-bottom: 10px;
+    margin-bottom: 18px;
   }
   .title {
-    font-size: {{ theme.title_size | default(24) }}pt;
-    font-weight: 800;
-    color: #b91c1c;
-    line-height: 1.15;
-  }
-  .subtitle {
-    font-size: 10pt;
-    color: #7f1d1d;
-    margin-top: 2px;
-  }
-  .badge {
-    background: #dc2626;
-    color: #ffffff;
-    padding: 4px 12px;
-    border-radius: 16px;
-    font-size: 9.5pt;
-    font-weight: 800;
-    white-space: nowrap;
-  }
-
-  .directions {
-    background: #fef2f2;
-    border-left: 4.5px solid #dc2626;
-    padding: 7px 12px;
-    border-radius: 4px;
-    margin-bottom: 12px;
-    font-size: 10.5pt;
-    color: #7f1d1d;
-  }
-  .directions strong { color: #b91c1c; }
-  .directions .red-note { color: #dc2626; font-weight: 700; }
-
-  .problems {
-    column-count: {{ layout.columns }};
-    column-gap: {{ layout.gap }}px;
-    column-rule: 1px dashed #fca5a5;
-    flex: 1 1 auto;
-  }
-
-  .problem {
-    break-inside: avoid;
-    page-break-inside: avoid;
-    margin-bottom: {{ layout.row_gap }}px;
-    padding-bottom: 4px;
-    overflow: hidden;
-  }
-
-  .q-row {
-    display: flex;
-    align-items: baseline;
-    gap: 6px;
-    margin-bottom: 3px;
-  }
-
-  .num {
-    flex: 0 0 auto;
-    min-width: 24px;
-    font-weight: 800;
-    color: #b91c1c;
-  }
-
-  .q-text {
+    font-size: 21pt;
     font-weight: 700;
-    min-width: 0;
+    color: {{ theme.primary }};
+  }
+  .key-badge {
+    background: {{ theme.primary }};
+    color: #fff;
+    padding: 5px 14px;
+    border-radius: 6px;
+    font-size: 11pt;
+    font-weight: 700;
+    letter-spacing: 0.5px;
   }
 
-  .answer-box, .answer-box-inline {
-    display: inline-block;
-    border: 2.2px solid #334155;
+  .info {
+    font-size: 10.5pt;
+    color: #555;
+    margin-bottom: 16px;
+  }
+
+  .grid {
+    column-count: {{ layout.ak_columns }};
+    column-gap: 24px;
+  }
+
+  .answer-item {
+    break-inside: avoid;
+    margin-bottom: 10px;
+    padding: 5px 10px;
+    background: {{ theme.accent_bg }};
     border-radius: 5px;
-    background: #fff;
-    vertical-align: -0.22em;
-    margin: 0 3px;
+    font-size: 12pt;
   }
-  .answer-box-inline {
-    min-width: 3.0em;
-    height: 1.3em;
-    line-height: 1.2em;
+  .answer-item .num {
+    font-weight: 700;
+    color: {{ theme.primary }};
+    margin-right: 4px;
   }
-  .answer-box {
-    min-width: 3.3em;
-    height: 1.55em;
+  .answer-item .ans {
+    font-weight: 700;
+    color: #111;
   }
-  .answer-row { margin: 4px 0 2px 0; }
-
-  .answer-box.ak, .answer-box-inline.ak {
-    background: #fee2e2;
-    border: 2.5px solid #dc2626;
-    color: #b91c1c;
-    font-weight: 800;
-    text-align: center;
-    line-height: 1.2em;
-    font-size: 0.95em;
-    padding: 0 4px;
-  }
-
-  .visual, .visual-html {
-    margin: 4px 0 2px 0;
-    text-align: {{ layout.visual_align | default('left') }};
-    max-width: 100%;
-    overflow: hidden;
-  }
-  .visual svg, .visual-html svg {
-    max-width: 100%;
-    max-height: {{ layout.max_svg_height | default(68) }}px;
-    height: auto;
-  }
-  .visual svg[data-kind="clock"], .visual-html svg[data-kind="clock"] {
-    max-height: {{ 195 if layout.columns == 1 else (148 if layout.columns == 2 else 112) }}px;
-  }
-  .visual svg[data-kind="ten-frame"], .visual-html svg[data-kind="ten-frame"] {
-    max-height: {{ 165 if layout.columns == 1 else (126 if layout.columns == 2 else 96) }}px;
-  }
-  .visual svg[data-kind="large-visual"], .visual-html svg[data-kind="large-visual"] {
-    max-height: {{ 155 if layout.columns == 1 else (112 if layout.columns == 2 else 84) }}px;
-  }
-
-  .pattern-row { display: flex; align-items: center; gap: 3px; flex-wrap: wrap; }
-  .pattern-blank {
-    width: {{ layout.img_size }}px; height: {{ layout.img_size }}px;
-    border: 2px solid #334155; border-radius: 4px; background: #fff; flex-shrink: 0;
-  }
-  .img-grid { display: flex; flex-wrap: wrap; gap: 2px; align-items: center; max-width: {{ layout.img_size * 5 + 12 }}px; }
-  .group-grid { display: flex; flex-wrap: wrap; justify-content: center; gap: 2px; max-width: {{ layout.img_size * 4 + 8 }}px; }
-  .img-wrap { position: relative; width: {{ layout.img_size }}px; height: {{ layout.img_size }}px; flex-shrink: 0; }
-  .img-wrap img, .img-wrap svg { width: 100%; height: 100%; object-fit: contain; display: block; }
-  .img-wrap.crossed { opacity: 0.35; }
-  .img-wrap.crossed::before,
-  .img-wrap.crossed::after {
-    content: "";
-    position: absolute;
-    left: 8%; top: 48%;
-    width: 84%; height: 2px;
-    background: #334155;
-  }
-  .img-wrap.crossed::before { transform: rotate(35deg); }
-  .img-wrap.crossed::after  { transform: rotate(-35deg); }
-  .math-row { display: flex; align-items: flex-end; gap: 4px; margin-top: 2px; flex-wrap: wrap; }
-  .math-col { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; }
-  .math-num { font-weight: 800; font-size: {{ layout.font_size + 1 }}pt; line-height: 1.1; }
-  .math-op { font-weight: 800; font-size: {{ layout.font_size + 2 }}pt; }
-  .sub-eq { font-weight: 800; font-size: {{ layout.font_size }}pt; margin-bottom: 2px; }
-  .sub-grid { display: flex; flex-wrap: wrap; gap: 2px; max-width: {{ layout.img_size * 5 + 12 }}px; }
-  .compare-row { display: flex; align-items: stretch; gap: 4px; margin-top: 2px; }
-  .compare-box { flex: 1 1 0; border: 1.5px solid #94a3b8; border-radius: 7px; padding: 3px 4px; text-align: center; background: #fff; min-width: 0; }
-  .compare-num { font-weight: 800; font-size: {{ layout.font_size + 1 }}pt; color: {{ theme.primary }}; line-height: 1.1; margin-bottom: 2px; }
-  .compare-box .img-grid { margin: 0 auto; justify-content: center; }
-  .compare-blank { flex: 0 0 28px; align-self: center; height: 28px; border: 2px solid #334155; border-radius: 5px; background: #fff; }
-  .tf-wrap { display: inline-block; }
-  .tf-wrap svg { max-height: {{ layout.img_size * 2.4 }}px; height: auto; display: block; }
 
   .footer {
     position: fixed;
-    bottom: -0.40in;
+    bottom: -0.42in;
     left: 0;
     right: 0;
-    display: flex;
-    justify-content: space-between;
     font-size: 8.5pt;
-    color: #b91c1c;
-    border-top: 1px solid #fecaca;
+    color: #888;
+    border-top: 1px solid #e2e2e2;
     padding-top: 5px;
+    text-align: center;
   }
 </style>
 </head>
 <body>
-<div class="page-frame">
+
   <div class="header">
-    <div>
-      <div class="title">{{ meta.title }}</div>
-      {% if meta.subtitle %}<div class="subtitle">{{ meta.subtitle }} · ANSWER KEY</div>{% endif %}
-    </div>
-    <div class="badge">ANSWER KEY</div>
+    <div class="title">{{ meta.title }} — Answer Key</div>
+    <div class="key-badge">TEACHER COPY</div>
   </div>
 
-  <div class="directions">
-    <strong>Teacher Copy:</strong> Answers are shown in <span class="red-note">red</span>. Use this key to check student work.
+  <div class="info">
+    {{ meta.badge }} &nbsp;·&nbsp; {{ problems|length }} questions &nbsp;·&nbsp; {{ meta.footer_left }}
   </div>
 
-  <div class="problems">
+  <div class="grid">
     {% for p in problems %}
-    <div class="problem">
-      <div class="q-row">
-        <span class="num">{{ p.number }}.</span>
-        <span class="q-text">
-          {% if p.question_ak %}{{ p.question_ak | safe }}{% endif %}
-          {% if p.decorative_img and layout.show_visual %}
-          <img src="{{ p.decorative_img }}" alt="" style="height:{{ layout.img_size }}px;vertical-align:middle;margin-left:6px;" />
-          {% endif %}
-        </span>
-      </div>
-
-      {% if layout.show_visual and p.visual_html_ak %}
-      <div class="visual-html">{{ p.visual_html_ak | safe }}</div>
-      {% elif layout.show_visual and p.visual_html %}
-      <div class="visual-html">{{ p.visual_html | safe }}</div>
-      {% elif layout.show_visual and p.svg %}
-      <div class="visual">{{ p.svg | safe }}</div>
-      {% endif %}
+    <div class="answer-item">
+      <span class="num">{{ p.number }}.</span>
+      <span class="ans">{{ p.answer }}</span>
     </div>
     {% endfor %}
   </div>
-</div>
 
-<div class="footer">
-  <span>{{ meta.footer_left | default(meta.footer_text) }}</span>
-  <span>{{ meta.footer_right | default("Page " ~ meta.page_num ~ " of " ~ meta.total_pages) }}</span>
-</div>
+  <div class="footer">
+    {{ meta.footer_left }} &nbsp;|&nbsp; {{ meta.footer_right }}
+  </div>
+
 </body>
 </html>
