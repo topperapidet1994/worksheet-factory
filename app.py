@@ -108,7 +108,7 @@ def compute_layout(grade: str, topic: str, n_problems: int, use_visual: bool) ->
         cols = 3
 
     rows = max(1, math.ceil(n_problems / cols))
-    grid_h = 615.0
+    grid_h = 610.0
     row_gap = 6 if rows >= 5 else 8
     gap = 8 if cols == 3 else 12
     cell_h = (grid_h - row_gap * max(rows - 1, 0)) / rows
@@ -147,7 +147,6 @@ def pdf_to_png(pdf_bytes: bytes, dpi: int = 120) -> bytes:
 
 
 def _render_overlay_key_page(ws_pdf: bytes, pdata: Dict, key_index: int) -> "_pdfmod.Document":
-    """สร้างหน้าเฉลยแบบเขียนทับบนใบงานต้นฉบับ โดยนับเลขหน้าเฉลยเริ่มที่ Page 1 เสมอ"""
     key_doc = _pdfmod.open(stream=ws_pdf, filetype="pdf")
     page = key_doc[0]
     problems = pdata["problems"]
@@ -160,7 +159,7 @@ def _render_overlay_key_page(ws_pdf: bytes, pdata: Dict, key_index: int) -> "_pd
     gap_y = float(layout.get("row_gap", 8))
     grid_left = margin_x
     grid_right = page.rect.width - margin_x
-    grid_top = 148.0
+    grid_top = 154.0
     grid_bottom = page.rect.height - 54.0
 
     cell_w = (grid_right - gap_x * (cols - 1) - grid_left) / cols
@@ -194,11 +193,6 @@ def _render_overlay_key_page(ws_pdf: bytes, pdata: Dict, key_index: int) -> "_pd
 
 
 def build_combined_overlay_pdf(pages_payload: List[Dict]) -> Tuple[bytes, List[bytes], List[bytes]]:
-    """
-    รวมใบงานและเฉลยเป็นไฟล์เดียวแบบแยกโซน:
-    - หน้า 1 .. N: ใบงานทั้งหมด
-    - หน้า N+1 .. 2N: เฉลยแบบเขียนทับ (ป้ายหน้าเฉลยเริ่มที่ Page 1 .. Page N)
-    """
     out = _pdfmod.open()
     ws_pdfs: List[bytes] = []
     key_pdfs: List[bytes] = []
@@ -221,7 +215,6 @@ def build_combined_overlay_pdf(pages_payload: List[Dict]) -> Tuple[bytes, List[b
 
 
 def build_selected_pages_pdf(selected_labels: List[str], ws_pdfs: List[bytes], key_pdfs: List[bytes]) -> bytes:
-    """คัดลอกเฉพาะหน้าที่เลือกจาก PDF ต้นฉบับโดยตรง — ขนาด 8.5×11 นิ้วเท่าเดิมทุกประการ"""
     out = _pdfmod.open()
     for label in selected_labels:
         if label.startswith("Worksheet Page "):
@@ -258,7 +251,7 @@ st.session_state.setdefault("showcase_pdf", None)
 
 with st.sidebar:
     st.header("⚙️ Settings")
-    grade = st.selectbox("🎓 Grade (US)", GRADES, index=2)
+    grade = st.selectbox("🎓 Grade (US)", GRADES, index=1)
     topics_for_grade = get_grade_topics(grade)
     topic = st.selectbox("📚 Topic", topics_for_grade)
 
@@ -367,7 +360,7 @@ preview_ctx = {
         "title": topic,
         "subtitle": f"Grade {grade} · US Curriculum Practice ({sub_mode})",
         "badge": f"Grade {grade}",
-        "directions": "Solve each problem carefully. Write your answer on the blank.",
+        "directions": "Follow each prompt carefully. Write your answer on the blank.",
         "footer_left": "© Happy Paws Learning · Classroom Use Only",
         "footer_right": "8.5×11 in",
         "show_student_info": True,
