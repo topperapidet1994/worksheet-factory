@@ -22,7 +22,6 @@ st.set_page_config(page_title="📝 Worksheet Factory", page_icon="📝", layout
 FONT_OPTIONS = ["Nunito", "Comic Neue", "Fredoka"]
 FRAME_OPTIONS = ["None", "Solid", "Dashed", "Double", "Rounded"]
 BATCH_CHOICES = list(range(10, 101, 10))
-SELECTION_MODES = ["All in Topic", "Pick 1", "Pick Multiple"]
 
 THEMES = {
     "Classic Blue":  {"primary": "#2c5aa0", "accent_bg": "#e8f0fb", "text": "#1a1a1a"},
@@ -45,22 +44,6 @@ def get_grade_topics(grade: str) -> List[str]:
     return ["Addition", "Subtraction", "Multiplication", "Division", "Word Problems"]
 
 
-def get_topic_subformats(topic: str) -> List[str]:
-    fn = getattr(generators, "get_subformats", None)
-    if callable(fn):
-        return list(fn(topic))
-    return ["Standard Horizontal", "Vertical Stack", "Missing Addend", "Mini Word Problems"]
-
-
-def resolve_selected_subformats(topic: str, mode: str, single_pick: str, multi_pick: List[str]) -> List[str]:
-    all_formats = get_topic_subformats(topic)
-    if mode == "All in Topic":
-        return all_formats
-    if mode == "Pick 1":
-        return [single_pick] if single_pick else [all_formats[0]]
-    return list(multi_pick) if multi_pick else [all_formats[0]]
-
-
 def get_recommended_count(grade: str, topic: str) -> int:
     fn = getattr(generators, "recommended_problem_count", None)
     if callable(fn):
@@ -76,7 +59,6 @@ def safe_generate_problems(
     seed: int,
     custom_images: Optional[List[str]] = None,
     blocked_sigs: Optional[Set[Tuple[str, str]]] = None,
-    sub_formats: Optional[List[str]] = None,
 ):
     sig = inspect.signature(generators.generate)
     kwargs = {"topic": topic, "n": n, "level": level, "use_visual": use_visual, "seed": seed}
@@ -84,8 +66,6 @@ def safe_generate_problems(
         kwargs["custom_images"] = custom_images
     if "blocked_sigs" in sig.parameters and blocked_sigs:
         kwargs["blocked_sigs"] = blocked_sigs
-    if "sub_formats" in sig.parameters and sub_formats:
-        kwargs["sub_formats"] = sub_formats
     return generators.generate(**kwargs)
 
 
@@ -108,7 +88,7 @@ def compute_layout(grade: str, topic: str, n_problems: int, use_visual: bool) ->
         cols = 3
 
     rows = max(1, math.ceil(n_problems / cols))
-    grid_h = 610.0
+    grid_h = 615.0
     row_gap = 6 if rows >= 5 else 8
     gap = 8 if cols == 3 else 12
     cell_h = (grid_h - row_gap * max(rows - 1, 0)) / rows
@@ -147,6 +127,7 @@ def pdf_to_png(pdf_bytes: bytes, dpi: int = 120) -> bytes:
 
 
 def _render_overlay_key_page(ws_pdf: bytes, pdata: Dict, key_index: int) -> "_pdfmod.Document":
+    """สร้างหน้าเฉลยแบบเขียนทับบนใบงานต้นฉบับ โดยนับเลขหน้าเฉลยเริ่มที่ Page 1 เสมอ"""
     key_doc = _pdfmod.open(stream=ws_pdf, filetype="pdf")
     page = key_doc[0]
     problems = pdata["problems"]
@@ -159,7 +140,7 @@ def _render_overlay_key_page(ws_pdf: bytes, pdata: Dict, key_index: int) -> "_pd
     gap_y = float(layout.get("row_gap", 8))
     grid_left = margin_x
     grid_right = page.rect.width - margin_x
-    grid_top = 154.0
+    grid_top = 148.0
     grid_bottom = page.rect.height - 54.0
 
     cell_w = (grid_right - gap_x * (cols - 1) - grid_left) / cols
@@ -192,39 +173,25 @@ def _render_overlay_key_page(ws_pdf: bytes, pdata: Dict, key_index: int) -> "_pd
     return key_doc
 
 
-def build_combined_overlay_pdf(pages_payload: List[Dict]) -> Tuple[bytes, List[bytes], List[bytes]]:
+def build_combined_overlay_pdf(pages_payload: List[Dict]) -> bytes:
+    """
+    รวมใบงานและเฉลยเป็นไฟล์เดียวแบบแยกโซน:
+    - หน้า 1 .. N: ใบงานทั้งหมด
+    - หน้า N+1 .. 2N: เฉลยแบบเขียนทับ (ป้ายหน้าเฉลยเริ่มที่ Page 1 .. Page N)
+    """
     out = _pdfmod.open()
-    ws_pdfs: List[bytes] = []
-    key_pdfs: List[bytes] = []
+    rendered_worksheets: List[bytes] = []
 
     for pdata in pages_payload:
         ws_pdf = render_single_page_pdf(json.dumps(pdata["ctx"], ensure_ascii=False))
-        ws_pdfs.append(ws_pdf)
-        out.insert_pdf(_pdfmod.open(stream=ws_pdf, filetype="pdf"))
+        rendered_worksheets.append(ws_pdf)
+        ws_doc = _pdfmod.open(stream=ws_pdf, filetype="pdf")
+        out.insert_pdf(ws_doc)
 
-    for idx, (pdata, ws_pdf) in enumerate(zip(pages_payload, ws_pdfs), start=1):
+    for idx, (pdata, ws_pdf) in enumerate(zip(pages_payload, rendered_worksheets), start=1):
         key_doc = _render_overlay_key_page(ws_pdf=ws_pdf, pdata=pdata, key_index=idx)
-        k_buf = io.BytesIO()
-        key_doc.save(k_buf)
-        key_pdfs.append(k_buf.getvalue())
         out.insert_pdf(key_doc)
 
-    buf = io.BytesIO()
-    out.save(buf)
-    return buf.getvalue(), ws_pdfs, key_pdfs
-
-
-def build_selected_pages_pdf(selected_labels: List[str], ws_pdfs: List[bytes], key_pdfs: List[bytes]) -> bytes:
-    out = _pdfmod.open()
-    for label in selected_labels:
-        if label.startswith("Worksheet Page "):
-            idx = int(label.replace("Worksheet Page ", "").strip()) - 1
-            if 0 <= idx < len(ws_pdfs):
-                out.insert_pdf(_pdfmod.open(stream=ws_pdfs[idx], filetype="pdf"))
-        elif label.startswith("Answer Key Page "):
-            idx = int(label.replace("Answer Key Page ", "").strip()) - 1
-            if 0 <= idx < len(key_pdfs):
-                out.insert_pdf(_pdfmod.open(stream=key_pdfs[idx], filetype="pdf"))
     buf = io.BytesIO()
     out.save(buf)
     return buf.getvalue()
@@ -245,32 +212,12 @@ def get_github_storage() -> Optional[GitHubStorage]:
 
 st.session_state.setdefault("variant", 1)
 st.session_state.setdefault("combined_pdf", None)
-st.session_state.setdefault("ws_pdfs", [])
-st.session_state.setdefault("key_pdfs", [])
-st.session_state.setdefault("showcase_pdf", None)
 
 with st.sidebar:
     st.header("⚙️ Settings")
-    grade = st.selectbox("🎓 Grade (US)", GRADES, index=1)
+    grade = st.selectbox("🎓 Grade (US)", GRADES, index=2)
     topics_for_grade = get_grade_topics(grade)
     topic = st.selectbox("📚 Topic", topics_for_grade)
-
-    all_subformats = get_topic_subformats(topic)
-    sub_mode = st.radio("🧩 Sub-Format Scope", SELECTION_MODES, index=0)
-    single_sub = all_subformats[0]
-    multi_sub = list(all_subformats)
-
-    if sub_mode == "Pick 1":
-        single_sub = st.selectbox("Choose 1 sub-format", all_subformats)
-    elif sub_mode == "Pick Multiple":
-        multi_sub = st.multiselect(
-            "Choose multiple sub-formats",
-            options=all_subformats,
-            default=all_subformats[: min(3, len(all_subformats))],
-        )
-
-    active_subformats = resolve_selected_subformats(topic, sub_mode, single_sub, multi_sub)
-    st.caption(f"Active ({len(active_subformats)}): " + ", ".join(active_subformats[:3]) + ("..." if len(active_subformats) > 3 else ""))
 
     auto_count = st.checkbox("Auto problem count for age", value=True)
     rec_n = get_recommended_count(grade, topic)
@@ -320,9 +267,6 @@ with st.sidebar:
     if st.button("🎲 New Variant (Preview)", use_container_width=True):
         st.session_state.variant += 1
         st.session_state.combined_pdf = None
-        st.session_state.ws_pdfs = []
-        st.session_state.key_pdfs = []
-        st.session_state.showcase_pdf = None
 
 
 st.title("📝 Worksheet Factory")
@@ -333,10 +277,10 @@ with top_a:
 with top_b:
     frame_style = st.selectbox("🖼️ Frame", FRAME_OPTIONS, index=1)
 with top_c:
-    st.caption(f"8.5×11 in · Grade **{grade}** · **{topic}** · Mode: **{sub_mode}** · Variant **#{st.session_state.variant}**")
+    st.caption(f"8.5×11 in · Grade **{grade}** · **{topic}** · Variant **#{st.session_state.variant}**")
 
 layout = compute_layout(grade, topic, int(n_problems), use_visual)
-seed_val = int(hashlib.md5(f"{topic}|{grade}|{sub_mode}|{','.join(active_subformats)}|{st.session_state.variant}|{n_problems}".encode()).hexdigest()[:8], 16)
+seed_val = int(hashlib.md5(f"{topic}|{grade}|{st.session_state.variant}|{n_problems}".encode()).hexdigest()[:8], 16)
 problems = safe_generate_problems(
     topic=topic,
     n=int(n_problems),
@@ -344,7 +288,6 @@ problems = safe_generate_problems(
     use_visual=use_visual,
     seed=seed_val,
     custom_images=selected_uris if selected_uris else None,
-    sub_formats=active_subformats,
 )
 
 theme_cfg = dict(THEMES[theme_name])
@@ -358,9 +301,9 @@ preview_ctx = {
     "page_num": 1,
     "meta": {
         "title": topic,
-        "subtitle": f"Grade {grade} · US Curriculum Practice ({sub_mode})",
+        "subtitle": f"Grade {grade} · US Curriculum Practice",
         "badge": f"Grade {grade}",
-        "directions": "Follow each prompt carefully. Write your answer on the blank.",
+        "directions": "Solve each problem carefully. Write your answer on the blank.",
         "footer_left": "© Happy Paws Learning · Classroom Use Only",
         "footer_right": "8.5×11 in",
         "show_student_info": True,
@@ -385,7 +328,6 @@ with col_pack:
         with st.spinner(f"Building {pack_pages} worksheet pages + overlaid answer pages..."):
             for i in range(pack_pages):
                 p_seed = seed_val + (i * 7919)
-                rotated_formats = active_subformats[i % len(active_subformats):] + active_subformats[: i % len(active_subformats)]
                 p_list = safe_generate_problems(
                     topic=topic,
                     n=int(n_problems),
@@ -394,20 +336,15 @@ with col_pack:
                     seed=p_seed,
                     custom_images=selected_uris if selected_uris else None,
                     blocked_sigs=blocked_sigs if len(blocked_sigs) < 300 else None,
-                    sub_formats=rotated_formats,
                 )
                 for pr in p_list:
-                    blocked_sigs.add(generators.normalize_problem_signature(pr.question, pr.answer, pr.sub_format))
+                    blocked_sigs.add(generators.normalize_problem_signature(pr.question, pr.answer))
 
                 p_ctx = dict(preview_ctx)
                 p_ctx["problems"] = [x.__dict__ for x in p_list]
                 p_ctx["page_num"] = i + 1
                 payload.append({"ctx": p_ctx, "problems": p_ctx["problems"]})
-            combined_bytes, ws_list, key_list = build_combined_overlay_pdf(payload)
-            st.session_state.combined_pdf = combined_bytes
-            st.session_state.ws_pdfs = ws_list
-            st.session_state.key_pdfs = key_list
-            st.session_state.showcase_pdf = None
+            st.session_state.combined_pdf = build_combined_overlay_pdf(payload)
 
     if st.session_state.combined_pdf:
         fname = f"{topic.lower().replace(' ', '_')}_g{grade}_{pack_pages}p_keys_p1-{pack_pages}.pdf"
@@ -418,35 +355,3 @@ with col_pack:
             mime="application/pdf",
             use_container_width=True,
         )
-
-    st.divider()
-    st.subheader("🌟 Export Best Pages (Showcase PDF)")
-    if st.session_state.ws_pdfs:
-        ws_labels = [f"Worksheet Page {i}" for i in range(1, len(st.session_state.ws_pdfs) + 1)]
-        key_labels = [f"Answer Key Page {i}" for i in range(1, len(st.session_state.key_pdfs) + 1)]
-        all_labels = ws_labels + key_labels
-        default_pick = ws_labels[:1]
-
-        selected_pages = st.multiselect(
-            "Select pages to showcase (exact 8.5×11 in)",
-            options=all_labels,
-            default=default_pick,
-        )
-        if st.button("📤 Export Selected Pages PDF", use_container_width=True, disabled=not selected_pages):
-            st.session_state.showcase_pdf = build_selected_pages_pdf(
-                selected_pages,
-                st.session_state.ws_pdfs,
-                st.session_state.key_pdfs,
-            )
-
-        if st.session_state.showcase_pdf:
-            sfname = f"{topic.lower().replace(' ', '_')}_g{grade}_showcase_{len(selected_pages)}p.pdf"
-            st.download_button(
-                "⬇️ Download Showcase PDF",
-                data=st.session_state.showcase_pdf,
-                file_name=sfname,
-                mime="application/pdf",
-                use_container_width=True,
-            )
-    else:
-        st.caption("Generate a pack first to pick specific pages for your showcase PDF.")
