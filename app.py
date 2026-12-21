@@ -126,8 +126,8 @@ def pdf_to_png(pdf_bytes: bytes, dpi: int = 120) -> bytes:
     return doc[0].get_pixmap(dpi=dpi).tobytes("png")
 
 
-def _render_overlay_key_page(ws_pdf: bytes, pdata: Dict, worksheet_page_num: int, pdf_page_num: int) -> "_pdfmod.Document":
-    """สร้างหน้าเฉลยแบบเขียนทับบนใบงานต้นฉบับ โดยระบุเลขหน้าใบงานจริง (เช่น For Page 1)"""
+def _render_overlay_key_page(ws_pdf: bytes, pdata: Dict, key_index: int) -> "_pdfmod.Document":
+    """สร้างหน้าเฉลยแบบเขียนทับบนใบงานต้นฉบับ โดยนับเลขหน้าเฉลยเริ่มที่ Page 1 เสมอ"""
     key_doc = _pdfmod.open(stream=ws_pdf, filetype="pdf")
     page = key_doc[0]
     problems = pdata["problems"]
@@ -162,12 +162,12 @@ def _render_overlay_key_page(ws_pdf: bytes, pdata: Dict, worksheet_page_num: int
         ans_txt = str(pr.get("answer", ""))[:12]
         page.insert_text((x0 + 3.5, y0 + 11.0), f"ANS: {ans_txt}", fontsize=7.5, color=(0.68, 0.05, 0.05))
 
-    badge = _pdfmod.Rect(page.rect.width - 218, 26, page.rect.width - 36, 44)
+    badge = _pdfmod.Rect(page.rect.width - 168, 26, page.rect.width - 36, 44)
     page.draw_rect(badge, color=(0.75, 0.08, 0.08), fill=(1.0, 0.92, 0.92), width=0.9)
     page.insert_text(
-        (page.rect.width - 212, 38),
-        f"KEY · For Page {worksheet_page_num} (PDF p.{pdf_page_num})",
-        fontsize=8.0,
+        (page.rect.width - 162, 38),
+        f"ANSWER KEY · Page {key_index}",
+        fontsize=8.5,
         color=(0.65, 0.04, 0.04),
     )
     return key_doc
@@ -177,7 +177,7 @@ def build_combined_overlay_pdf(pages_payload: List[Dict]) -> bytes:
     """
     รวมใบงานและเฉลยเป็นไฟล์เดียวแบบแยกโซน:
     - หน้า 1 .. N: ใบงานทั้งหมด
-    - หน้า N+1 .. 2N: เฉลยแบบเขียนทับ โดยป้ายระบุว่าเป็นเฉลยของหน้า 1 .. N
+    - หน้า N+1 .. 2N: เฉลยแบบเขียนทับ (ป้ายหน้าเฉลยเริ่มที่ Page 1 .. Page N)
     """
     out = _pdfmod.open()
     rendered_worksheets: List[bytes] = []
@@ -188,14 +188,8 @@ def build_combined_overlay_pdf(pages_payload: List[Dict]) -> bytes:
         ws_doc = _pdfmod.open(stream=ws_pdf, filetype="pdf")
         out.insert_pdf(ws_doc)
 
-    total_worksheets = len(pages_payload)
     for idx, (pdata, ws_pdf) in enumerate(zip(pages_payload, rendered_worksheets), start=1):
-        key_doc = _render_overlay_key_page(
-            ws_pdf=ws_pdf,
-            pdata=pdata,
-            worksheet_page_num=idx,
-            pdf_page_num=total_worksheets + idx,
-        )
+        key_doc = _render_overlay_key_page(ws_pdf=ws_pdf, pdata=pdata, key_index=idx)
         out.insert_pdf(key_doc)
 
     buf = io.BytesIO()
@@ -327,7 +321,7 @@ with col_prev:
 with col_pack:
     st.subheader("📦 Generate Pack (10–100 Pages)")
     pack_pages = st.selectbox("Pages count", BATCH_CHOICES, index=0)
-    st.caption(f"Worksheets: p.1–{pack_pages} · Overlay Keys (for p.1–{pack_pages}): PDF p.{pack_pages + 1}–{pack_pages * 2}")
+    st.caption(f"Worksheets: p.1–{pack_pages} · Answer Keys: p.1–{pack_pages} (PDF p.{pack_pages + 1}–{pack_pages * 2})")
     if st.button("🚀 Generate Combined PDF", type="primary", use_container_width=True):
         payload = []
         blocked_sigs: Set[Tuple[str, str]] = set()
@@ -353,7 +347,7 @@ with col_pack:
             st.session_state.combined_pdf = build_combined_overlay_pdf(payload)
 
     if st.session_state.combined_pdf:
-        fname = f"{topic.lower().replace(' ', '_')}_g{grade}_{pack_pages}p_keys_for_p1-{pack_pages}.pdf"
+        fname = f"{topic.lower().replace(' ', '_')}_g{grade}_{pack_pages}p_keys_p1-{pack_pages}.pdf"
         st.download_button(
             "⬇️ Download Combined PDF",
             data=st.session_state.combined_pdf,
