@@ -2,6 +2,7 @@ import hashlib
 import inspect
 import io
 import json
+import math
 from typing import Dict, List, Optional
 
 import streamlit as st
@@ -62,6 +63,8 @@ def get_recommended_count(grade: str, topic: str) -> int:
     fn = getattr(generators, "recommended_problem_count", None)
     if callable(fn):
         return int(fn(grade, topic))
+    if topic == "Telling Time":
+        return 10
     if grade in ("Pre-K", "K"):
         return 8
     if grade == "1":
@@ -84,23 +87,51 @@ def safe_generate_problems(
     return generators.generate(**kwargs)
 
 
-def compute_layout(grade: str, n_problems: int, use_visual: bool) -> Dict:
-    if n_problems <= 8:
+def compute_layout(grade: str, topic: str, n_problems: int, use_visual: bool) -> Dict:
+    """คำนวณคอลัมน์ แถว และความสูง SVG ให้พอดีหน้า 8.5x11 นิ้วทุกเรื่อง"""
+    has_tall_visual = use_visual and topic in (
+        "Telling Time",
+        "Fractions",
+        "Fractions (Halves & Quarters)",
+        "Place Value",
+        "Shapes Recognition",
+        "Shapes & Attributes",
+    )
+
+    if has_tall_visual:
+        cols = 2 if n_problems <= 12 else 3
+    elif n_problems <= 6:
         cols = 1 if grade in ("Pre-K", "K") else 2
-        font_size, row_gap, gap, max_svg = 13, 12, 16, 120
-    elif n_problems <= 16:
+    elif n_problems <= 14:
         cols = 2
-        font_size, row_gap, gap, max_svg = 11.5, 10, 14, 90
     else:
         cols = 3
-        font_size, row_gap, gap, max_svg = 10, 8, 12, 70
+
+    rows = max(1, math.ceil(n_problems / cols))
+
+    # ความสูงพื้นที่กริดโดยประมาณ (points) บนหน้า 8.5x11in
+    grid_h = 610.0
+    row_gap = 6 if rows >= 6 else 8
+    gap = 8 if cols == 3 else 12
+    cell_h = (grid_h - row_gap * max(rows - 1, 0)) / rows
+
+    if cell_h < 85:
+        font_size, max_svg = 9.0, max(36, int(cell_h - 32))
+    elif cell_h < 125:
+        font_size, max_svg = 10.0, max(52, int(cell_h - 38))
+    elif cell_h < 185:
+        font_size, max_svg = 11.0, max(78, int(cell_h - 46))
+    else:
+        font_size, max_svg = 12.0, max(96, int(cell_h - 54))
+
     return {
         "columns": cols,
+        "rows": rows,
         "gap": gap,
         "row_gap": row_gap,
         "font_size": font_size,
         "show_visual": use_visual,
-        "visual_align": "center" if cols == 1 else "left",
+        "visual_align": "center" if (cols == 1 or has_tall_visual) else "left",
         "max_svg_height": max_svg,
     }
 
@@ -118,6 +149,10 @@ def pdf_to_png(pdf_bytes: bytes, dpi: int = 120) -> bytes:
 
 
 def build_combined_overlay_pdf(pages_payload: List[Dict]) -> bytes:
+    """
+    รวมใบงานและเฉลยเป็นไฟล์เดียว:
+    เรียง หน้า i (ใบงาน) ตามด้วย หน้า i+1 (ใบงานเดิม + กล่องเฉลยซ้อนทับมุมขวาบนของการ์ด)
+    """
     out = _pdfmod.open()
     for pdata in pages_payload:
         ws_pdf = render_single_page_pdf(json.dumps(pdata["ctx"], ensure_ascii=False))
@@ -127,24 +162,39 @@ def build_combined_overlay_pdf(pages_payload: List[Dict]) -> bytes:
         key_doc = _pdfmod.open(stream=ws_pdf, filetype="pdf")
         page = key_doc[0]
         problems = pdata["problems"]
-        cols = pdata["ctx"]["layout"]["columns"]
-        rect = page.rect
-        grid_top = 155
-        grid_bottom = rect.height - 65
-        usable_h = max(grid_bottom - grid_top, 120)
-        rows = max((len(problems) + cols - 1) // cols, 1)
-        cell_w = (rect.width - 96) / cols
-        cell_h = usable_h / rows
+        layout = pdata["ctx"]["layout"]
+        cols = max(1, int(layout["columns"]))
+        rows = max(1, int(layout.get("rows", math.ceil(max(len(problems), 1) / cols))))
+
+        # อ้างอิงกรอบกริดจริงภายในหน้า 8.5x11in (612x792 pt)
+        margin_x = 26.0 + 12.0
+        gap_x = float(layout.get("gap", 10))
+        gap_y = float(layout.get("row_gap", 8))
+        grid_left = margin_x
+        grid_right = page.rect.width - margin_x
+        grid_top = 148.0
+        grid_bottom = page.rect.height - 54.0
+
+        cell_w = (grid_right - gap_x * (cols - 1) - grid_left) / cols
+        cell_h = (grid_bottom - gap_y * (rows - 1) - grid_top) / rows
 
         for idx, pr in enumerate(problems):
             r = idx // cols
             c = idx % cols
-            x = 58 + c * cell_w + cell_w - 86
-            y = grid_top + r * cell_h + 24
-            ans_txt = f"ANS: {pr['answer']}"
-            box = _pdfmod.Rect(x, y - 12, x + 82, y + 6)
-            page.draw_rect(box, color=(0.85, 0.1, 0.1), fill=(1, 0.96, 0.96), width=0.8)
-            page.insert_text((x + 4, y), ans_txt, fontsize=8.5, color=(0.7, 0.05, 0.05))
+            if r >= rows:
+                break
+            cx = grid_left + c * (cell_w + gap_x)
+            cy = grid_top + r * (cell_h + gap_y)
+
+            box_w = min(78.0, max(54.0, cell_w * 0.34))
+            box_h = 15.0
+            x0 = cx + cell_w - box_w - 4.0
+            y0 = cy + 3.0
+            rect = _pdfmod.Rect(x0, y0, x0 + box_w, y0 + box_h)
+
+            page.draw_rect(rect, color=(0.82, 0.1, 0.1), fill=(1.0, 0.96, 0.96), width=0.7)
+            ans_txt = str(pr.get("answer", ""))[:10]
+            page.insert_text((x0 + 3.5, y0 + 11.0), f"ANS: {ans_txt}", fontsize=7.5, color=(0.68, 0.05, 0.05))
 
         out.insert_pdf(key_doc)
 
@@ -177,7 +227,7 @@ with st.sidebar:
 
     auto_count = st.checkbox("Auto problem count for age", value=True)
     rec_n = get_recommended_count(grade, topic)
-    n_problems = rec_n if auto_count else st.number_input("🔢 Problems", min_value=4, max_value=30, value=rec_n)
+    n_problems = rec_n if auto_count else st.number_input("🔢 Problems", min_value=4, max_value=24, value=min(rec_n, 24))
 
     theme_name = st.selectbox("🎨 Theme", list(THEMES.keys()))
     use_visual = st.checkbox("🖼️ Use Visuals (SVG / Images)", value=True)
@@ -238,7 +288,7 @@ with top_b:
 with top_c:
     st.caption(f"8.5×11 in · Grade **{grade}** · **{topic}** · Variant **#{st.session_state.variant}**")
 
-layout = compute_layout(grade, int(n_problems), use_visual)
+layout = compute_layout(grade, topic, int(n_problems), use_visual)
 seed_val = int(hashlib.md5(f"{topic}|{grade}|{st.session_state.variant}|{n_problems}".encode()).hexdigest()[:8], 16)
 problems = safe_generate_problems(
     topic=topic,
