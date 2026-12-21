@@ -3,7 +3,7 @@ import inspect
 import io
 import json
 import math
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, Set, Tuple
 
 import streamlit as st
 from jinja2 import Environment, FileSystemLoader
@@ -58,21 +58,25 @@ def safe_generate_problems(
     use_visual: bool,
     seed: int,
     custom_images: Optional[List[str]] = None,
+    blocked_sigs: Optional[Set[Tuple[str, str]]] = None,
 ):
     sig = inspect.signature(generators.generate)
     kwargs = {"topic": topic, "n": n, "level": level, "use_visual": use_visual, "seed": seed}
     if "custom_images" in sig.parameters:
         kwargs["custom_images"] = custom_images
+    if "blocked_sigs" in sig.parameters and blocked_sigs:
+        kwargs["blocked_sigs"] = blocked_sigs
     return generators.generate(**kwargs)
 
 
 def compute_layout(grade: str, topic: str, n_problems: int, use_visual: bool) -> Dict:
-    """คำนวณเลย์เอาต์ให้ขนาดเหมาะกับวัย และเต็มหน้าแบบไม่เหลือช่องโหว่"""
     typo_fn = getattr(generators, "grade_typography", None)
     typo = typo_fn(grade) if callable(typo_fn) else {"base_pt": 12.0, "header_pt": 19.0, "svg_scale": 1.0}
 
     t = topic.lower()
-    has_tall_visual = use_visual and any(k in t for k in ("time", "fraction", "shape", "ten frames", "counting", "more or less"))
+    has_tall_visual = use_visual and any(
+        k in t for k in ("time", "fraction", "shape", "ten frames", "counting", "more or less")
+    )
 
     if has_tall_visual:
         cols = 2 if n_problems <= 12 else 3
@@ -89,7 +93,6 @@ def compute_layout(grade: str, topic: str, n_problems: int, use_visual: bool) ->
     gap = 8 if cols == 3 else 12
     cell_h = (grid_h - row_gap * max(rows - 1, 0)) / rows
 
-    # ปรับฟอนต์ตามวัย แต่ลดลงเล็กน้อยถ้าเซลล์แคบมากเพื่อไม่ให้ล้น
     age_pt = float(typo["base_pt"])
     cap_pt = 9.8 if cell_h < 95 else (11.2 if cell_h < 130 else 17.5)
     font_size = round(min(age_pt, cap_pt), 1)
@@ -297,6 +300,7 @@ with col_pack:
     pack_pages = st.selectbox("Pages count", BATCH_CHOICES, index=0)
     if st.button("🚀 Generate Combined PDF", type="primary", use_container_width=True):
         payload = []
+        blocked_sigs: Set[Tuple[str, str]] = set()
         with st.spinner(f"Building {pack_pages} worksheet pages + overlaid answer pages..."):
             for i in range(pack_pages):
                 p_seed = seed_val + (i * 7919)
@@ -307,7 +311,11 @@ with col_pack:
                     use_visual=use_visual,
                     seed=p_seed,
                     custom_images=selected_uris if selected_uris else None,
+                    blocked_sigs=blocked_sigs if len(blocked_sigs) < 300 else None,
                 )
+                for pr in p_list:
+                    blocked_sigs.add(generators.normalize_problem_signature(pr.question, pr.answer))
+
                 p_ctx = dict(preview_ctx)
                 p_ctx["problems"] = [x.__dict__ for x in p_list]
                 p_ctx["page_num"] = i + 1
