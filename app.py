@@ -22,6 +22,7 @@ st.set_page_config(page_title="📝 Worksheet Factory", page_icon="📝", layout
 FONT_OPTIONS = ["Nunito", "Comic Neue", "Fredoka"]
 FRAME_OPTIONS = ["None", "Solid", "Dashed", "Double", "Rounded"]
 BATCH_CHOICES = list(range(10, 101, 10))
+SELECTION_MODES = ["All in Topic", "Pick 1", "Pick Multiple"]
 
 THEMES = {
     "Classic Blue":  {"primary": "#2c5aa0", "accent_bg": "#e8f0fb", "text": "#1a1a1a"},
@@ -44,6 +45,22 @@ def get_grade_topics(grade: str) -> List[str]:
     return ["Addition", "Subtraction", "Multiplication", "Division", "Word Problems"]
 
 
+def get_topic_subformats(topic: str) -> List[str]:
+    fn = getattr(generators, "get_subformats", None)
+    if callable(fn):
+        return list(fn(topic))
+    return ["Standard Horizontal", "Vertical Stack", "Missing Addend", "Mini Word Problems"]
+
+
+def resolve_selected_subformats(topic: str, mode: str, single_pick: str, multi_pick: List[str]) -> List[str]:
+    all_formats = get_topic_subformats(topic)
+    if mode == "All in Topic":
+        return all_formats
+    if mode == "Pick 1":
+        return [single_pick] if single_pick else [all_formats[0]]
+    return list(multi_pick) if multi_pick else [all_formats[0]]
+
+
 def get_recommended_count(grade: str, topic: str) -> int:
     fn = getattr(generators, "recommended_problem_count", None)
     if callable(fn):
@@ -59,6 +76,7 @@ def safe_generate_problems(
     seed: int,
     custom_images: Optional[List[str]] = None,
     blocked_sigs: Optional[Set[Tuple[str, str]]] = None,
+    sub_formats: Optional[List[str]] = None,
 ):
     sig = inspect.signature(generators.generate)
     kwargs = {"topic": topic, "n": n, "level": level, "use_visual": use_visual, "seed": seed}
@@ -66,6 +84,8 @@ def safe_generate_problems(
         kwargs["custom_images"] = custom_images
     if "blocked_sigs" in sig.parameters and blocked_sigs:
         kwargs["blocked_sigs"] = blocked_sigs
+    if "sub_formats" in sig.parameters and sub_formats:
+        kwargs["sub_formats"] = sub_formats
     return generators.generate(**kwargs)
 
 
@@ -178,7 +198,6 @@ def build_combined_overlay_pdf(pages_payload: List[Dict]) -> Tuple[bytes, List[b
     รวมใบงานและเฉลยเป็นไฟล์เดียวแบบแยกโซน:
     - หน้า 1 .. N: ใบงานทั้งหมด
     - หน้า N+1 .. 2N: เฉลยแบบเขียนทับ (ป้ายหน้าเฉลยเริ่มที่ Page 1 .. Page N)
-    พร้อมคืนค่า list ของ PDF รายหน้าเพื่อใช้ Export Showcase
     """
     out = _pdfmod.open()
     ws_pdfs: List[bytes] = []
@@ -193,8 +212,7 @@ def build_combined_overlay_pdf(pages_payload: List[Dict]) -> Tuple[bytes, List[b
         key_doc = _render_overlay_key_page(ws_pdf=ws_pdf, pdata=pdata, key_index=idx)
         k_buf = io.BytesIO()
         key_doc.save(k_buf)
-        k_bytes = k_buf.getvalue()
-        key_pdfs.append(k_bytes)
+        key_pdfs.append(k_buf.getvalue())
         out.insert_pdf(key_doc)
 
     buf = io.BytesIO()
@@ -203,7 +221,7 @@ def build_combined_overlay_pdf(pages_payload: List[Dict]) -> Tuple[bytes, List[b
 
 
 def build_selected_pages_pdf(selected_labels: List[str], ws_pdfs: List[bytes], key_pdfs: List[bytes]) -> bytes:
-    """คัดลอกเฉพาะหน้าที่เลือกจาก PDF ต้นฉบับโดยตรง — ขนาด 8.5×11 นิ้วและความคมชัดเหมือนเดิมทุกประการ"""
+    """คัดลอกเฉพาะหน้าที่เลือกจาก PDF ต้นฉบับโดยตรง — ขนาด 8.5×11 นิ้วเท่าเดิมทุกประการ"""
     out = _pdfmod.open()
     for label in selected_labels:
         if label.startswith("Worksheet Page "):
@@ -243,6 +261,23 @@ with st.sidebar:
     grade = st.selectbox("🎓 Grade (US)", GRADES, index=2)
     topics_for_grade = get_grade_topics(grade)
     topic = st.selectbox("📚 Topic", topics_for_grade)
+
+    all_subformats = get_topic_subformats(topic)
+    sub_mode = st.radio("🧩 Sub-Format Scope", SELECTION_MODES, index=0)
+    single_sub = all_subformats[0]
+    multi_sub = list(all_subformats)
+
+    if sub_mode == "Pick 1":
+        single_sub = st.selectbox("Choose 1 sub-format", all_subformats)
+    elif sub_mode == "Pick Multiple":
+        multi_sub = st.multiselect(
+            "Choose multiple sub-formats",
+            options=all_subformats,
+            default=all_subformats[: min(3, len(all_subformats))],
+        )
+
+    active_subformats = resolve_selected_subformats(topic, sub_mode, single_sub, multi_sub)
+    st.caption(f"Active ({len(active_subformats)}): " + ", ".join(active_subformats[:3]) + ("..." if len(active_subformats) > 3 else ""))
 
     auto_count = st.checkbox("Auto problem count for age", value=True)
     rec_n = get_recommended_count(grade, topic)
@@ -305,10 +340,10 @@ with top_a:
 with top_b:
     frame_style = st.selectbox("🖼️ Frame", FRAME_OPTIONS, index=1)
 with top_c:
-    st.caption(f"8.5×11 in · Grade **{grade}** · **{topic}** · Variant **#{st.session_state.variant}**")
+    st.caption(f"8.5×11 in · Grade **{grade}** · **{topic}** · Mode: **{sub_mode}** · Variant **#{st.session_state.variant}**")
 
 layout = compute_layout(grade, topic, int(n_problems), use_visual)
-seed_val = int(hashlib.md5(f"{topic}|{grade}|{st.session_state.variant}|{n_problems}".encode()).hexdigest()[:8], 16)
+seed_val = int(hashlib.md5(f"{topic}|{grade}|{sub_mode}|{','.join(active_subformats)}|{st.session_state.variant}|{n_problems}".encode()).hexdigest()[:8], 16)
 problems = safe_generate_problems(
     topic=topic,
     n=int(n_problems),
@@ -316,6 +351,7 @@ problems = safe_generate_problems(
     use_visual=use_visual,
     seed=seed_val,
     custom_images=selected_uris if selected_uris else None,
+    sub_formats=active_subformats,
 )
 
 theme_cfg = dict(THEMES[theme_name])
@@ -329,7 +365,7 @@ preview_ctx = {
     "page_num": 1,
     "meta": {
         "title": topic,
-        "subtitle": f"Grade {grade} · US Curriculum Practice",
+        "subtitle": f"Grade {grade} · US Curriculum Practice ({sub_mode})",
         "badge": f"Grade {grade}",
         "directions": "Solve each problem carefully. Write your answer on the blank.",
         "footer_left": "© Happy Paws Learning · Classroom Use Only",
@@ -356,6 +392,7 @@ with col_pack:
         with st.spinner(f"Building {pack_pages} worksheet pages + overlaid answer pages..."):
             for i in range(pack_pages):
                 p_seed = seed_val + (i * 7919)
+                rotated_formats = active_subformats[i % len(active_subformats):] + active_subformats[: i % len(active_subformats)]
                 p_list = safe_generate_problems(
                     topic=topic,
                     n=int(n_problems),
@@ -364,9 +401,10 @@ with col_pack:
                     seed=p_seed,
                     custom_images=selected_uris if selected_uris else None,
                     blocked_sigs=blocked_sigs if len(blocked_sigs) < 300 else None,
+                    sub_formats=rotated_formats,
                 )
                 for pr in p_list:
-                    blocked_sigs.add(generators.normalize_problem_signature(pr.question, pr.answer))
+                    blocked_sigs.add(generators.normalize_problem_signature(pr.question, pr.answer, pr.sub_format))
 
                 p_ctx = dict(preview_ctx)
                 p_ctx["problems"] = [x.__dict__ for x in p_list]
