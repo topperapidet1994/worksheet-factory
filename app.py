@@ -1,7 +1,7 @@
 import hashlib
+import inspect
 import io
 import json
-import zipfile
 from typing import Dict, List, Optional
 
 import streamlit as st
@@ -20,7 +20,7 @@ st.set_page_config(page_title="📝 Worksheet Factory", page_icon="📝", layout
 
 FONT_OPTIONS = ["Nunito", "Comic Neue", "Fredoka"]
 FRAME_OPTIONS = ["None", "Solid", "Dashed", "Double", "Rounded"]
-BATCH_CHOICES = list(range(10, 101, 10))  # 10, 20, ..., 100
+BATCH_CHOICES = list(range(10, 101, 10))
 
 THEMES = {
     "Classic Blue":  {"primary": "#2c5aa0", "accent_bg": "#e8f0fb", "text": "#1a1a1a"},
@@ -33,11 +33,58 @@ THEMES = {
 }
 
 GRADES = ["Pre-K", "K", "1", "2", "3", "4", "5"]
+
+FALLBACK_GRADE_TOPICS: Dict[str, List[str]] = {
+    "Pre-K": ["Counting (1–5)", "Ten Frames (1–10)", "Shapes Recognition", "Visual Addition (Within 5)", "Visual Subtraction (Within 5)"],
+    "K": ["Addition", "Subtraction", "Ten Frames & Counting", "Place Value", "Telling Time", "Shapes & Attributes", "Word Problems"],
+    "1": ["Addition", "Subtraction", "Mixed Operations", "Place Value", "Telling Time", "Word Problems", "Fractions (Halves & Quarters)"],
+    "2": ["Addition", "Subtraction", "Multiplication", "Mixed Operations", "Place Value", "Telling Time", "Fractions", "Word Problems"],
+    "3": ["Multiplication", "Division", "Mixed Operations", "Fractions", "Place Value", "Telling Time", "Word Problems"],
+    "4": ["Multiplication", "Division", "Mixed Operations", "Fractions", "Place Value", "Word Problems", "Telling Time"],
+    "5": ["Mixed Operations", "Multiplication", "Division", "Fractions", "Place Value", "Word Problems"],
+}
+
 env = Environment(loader=FileSystemLoader("templates"))
 
 
+def get_grade_topics(grade: str) -> List[str]:
+    gen_map = getattr(generators, "GRADE_TOPICS", None)
+    if isinstance(gen_map, dict) and grade in gen_map:
+        return list(gen_map[grade])
+    if grade in FALLBACK_GRADE_TOPICS:
+        available = set(getattr(generators, "GENERATOR_MAP", {}).keys())
+        filtered = [t for t in FALLBACK_GRADE_TOPICS[grade] if t in available]
+        return filtered or list(available)
+    return list(getattr(generators, "GENERATOR_MAP", {}).keys())
+
+
+def get_recommended_count(grade: str, topic: str) -> int:
+    fn = getattr(generators, "recommended_problem_count", None)
+    if callable(fn):
+        return int(fn(grade, topic))
+    if grade in ("Pre-K", "K"):
+        return 8
+    if grade == "1":
+        return 12
+    return 16
+
+
+def safe_generate_problems(
+    topic: str,
+    n: int,
+    level: str,
+    use_visual: bool,
+    seed: int,
+    custom_images: Optional[List[str]] = None,
+):
+    sig = inspect.signature(generators.generate)
+    kwargs = {"topic": topic, "n": n, "level": level, "use_visual": use_visual, "seed": seed}
+    if "custom_images" in sig.parameters:
+        kwargs["custom_images"] = custom_images
+    return generators.generate(**kwargs)
+
+
 def compute_layout(grade: str, n_problems: int, use_visual: bool) -> Dict:
-    """คำนวณเลย์เอาต์ให้พอดีหน้า 8.5x11 นิ้วตามช่วงวัยและจำนวนข้อ"""
     if n_problems <= 8:
         cols = 1 if grade in ("Pre-K", "K") else 2
         font_size, row_gap, gap, max_svg = 13, 12, 16, 120
@@ -71,17 +118,12 @@ def pdf_to_png(pdf_bytes: bytes, dpi: int = 120) -> bytes:
 
 
 def build_combined_overlay_pdf(pages_payload: List[Dict]) -> bytes:
-    """
-    รวมใบงานและเฉลยเป็นไฟล์เดียว:
-    เรียง หน้า i (ใบงาน) ตามด้วย หน้า i+1 (ใบงานเดิม + เฉลยเขียนทับบนแต่ละข้อ)
-    """
     out = _pdfmod.open()
     for pdata in pages_payload:
         ws_pdf = render_single_page_pdf(json.dumps(pdata["ctx"], ensure_ascii=False))
         ws_doc = _pdfmod.open(stream=ws_pdf, filetype="pdf")
         out.insert_pdf(ws_doc)
 
-        # หน้าเฉลยซ้อนทับบนใบงาน
         key_doc = _pdfmod.open(stream=ws_pdf, filetype="pdf")
         page = key_doc[0]
         problems = pdata["problems"]
@@ -112,7 +154,10 @@ def build_combined_overlay_pdf(pages_payload: List[Dict]) -> bytes:
 
 
 def get_github_storage() -> Optional[GitHubStorage]:
-    gh_cfg = st.secrets.get("github", {}) if hasattr(st, "secrets") else {}
+    try:
+        gh_cfg = st.secrets.get("github", {})
+    except Exception:
+        gh_cfg = {}
     token = gh_cfg.get("token")
     repo = gh_cfg.get("repo")
     branch = gh_cfg.get("branch", "main")
@@ -121,21 +166,17 @@ def get_github_storage() -> Optional[GitHubStorage]:
     return None
 
 
-# ============================================================
-# Sidebar Controls (ฝั่งซ้าย ไม่ต้องเลื่อนตรงพรีวิว)
-# ============================================================
 st.session_state.setdefault("variant", 1)
-st.session_state.setdefault("batch_pages", 10)
 st.session_state.setdefault("combined_pdf", None)
 
 with st.sidebar:
     st.header("⚙️ Settings")
     grade = st.selectbox("🎓 Grade (US)", GRADES, index=2)
-    topics_for_grade = generators.GRADE_TOPICS[grade]
+    topics_for_grade = get_grade_topics(grade)
     topic = st.selectbox("📚 Topic", topics_for_grade)
 
     auto_count = st.checkbox("Auto problem count for age", value=True)
-    rec_n = generators.recommended_problem_count(grade, topic)
+    rec_n = get_recommended_count(grade, topic)
     n_problems = rec_n if auto_count else st.number_input("🔢 Problems", min_value=4, max_value=30, value=rec_n)
 
     theme_name = st.selectbox("🎨 Theme", list(THEMES.keys()))
@@ -187,9 +228,6 @@ with st.sidebar:
         st.session_state.combined_pdf = None
 
 
-# ============================================================
-# Main Review Area (พรีวิว 1 หน้า + ดรอปดาวน์ฟอนต์/กรอบ + Batch 10–100)
-# ============================================================
 st.title("📝 Worksheet Factory")
 
 top_a, top_b, top_c = st.columns([1.4, 1.4, 2.2])
@@ -202,7 +240,7 @@ with top_c:
 
 layout = compute_layout(grade, int(n_problems), use_visual)
 seed_val = int(hashlib.md5(f"{topic}|{grade}|{st.session_state.variant}|{n_problems}".encode()).hexdigest()[:8], 16)
-problems = generators.generate(
+problems = safe_generate_problems(
     topic=topic,
     n=int(n_problems),
     level=grade,
@@ -247,7 +285,7 @@ with col_pack:
         with st.spinner(f"Building {pack_pages} worksheet pages + overlaid answer pages..."):
             for i in range(pack_pages):
                 p_seed = seed_val + (i * 7919)
-                p_list = generators.generate(
+                p_list = safe_generate_problems(
                     topic=topic,
                     n=int(n_problems),
                     level=grade,
