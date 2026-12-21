@@ -151,10 +151,14 @@ def recommended_problem_count(grade: str, topic: str) -> int:
     return 18
 
 
-def _problem_signature(prob: Problem) -> Tuple[str, str]:
+def normalize_problem_signature(question: str, answer: str) -> Tuple[str, str]:
     """ลายเซ็นโจทย์เพื่อตรวจซ้ำ (ไม่นับเครื่องหมายเท่ากับ/ขีดว่าง)"""
-    q_norm = re.sub(r"[=_\s]+", " ", prob.question.lower()).strip()
-    return (q_norm, prob.answer.strip().lower())
+    q_norm = re.sub(r"[=_\s]+", " ", question.lower()).strip()
+    return (q_norm, answer.strip().lower())
+
+
+def _problem_signature(prob: Problem) -> Tuple[str, str]:
+    return normalize_problem_signature(prob.question, prob.answer)
 
 
 def _attach_custom_image(prob: Problem, custom_images: Optional[List[str]], use_visual: bool) -> Problem:
@@ -565,7 +569,7 @@ def _dedupe_page_problems(
     seen_local: Set[Tuple[str, str]] = set()
     blocked = blocked_sigs or set()
 
-    # รอบที่ 1: พยายามเลี่ยงทั้งในหน้าและข้ามหน้า
+    # รอบที่ 1: เลี่ยงทั้งในหน้าและข้ามหน้า
     for _ in range(max(n * 25, 120)):
         if len(unique) >= n:
             break
@@ -578,7 +582,7 @@ def _dedupe_page_problems(
                 if len(unique) >= n:
                     break
 
-    # รอบที่ 2: ถ้าโจทย์ในหมวดมีขอบเขตจำกัด ให้อย่างน้อยที่สุดห้ามซ้ำในหน้าเดียวกัน
+    # รอบที่ 2: บังคับห้ามซ้ำในหน้าเดียวกันอย่างน้อยที่สุด
     if len(unique) < n:
         for _ in range(max(n * 25, 120)):
             if len(unique) >= n:
@@ -592,7 +596,6 @@ def _dedupe_page_problems(
                     if len(unique) >= n:
                         break
 
-    # เรียงเลขข้อใหม่ 1..n เสมอ
     for idx, p in enumerate(unique, start=1):
         p.number = idx
     return unique
