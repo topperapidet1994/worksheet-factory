@@ -1,12 +1,13 @@
 """
 generators.py
 เครื่องสร้างโจทย์ใบงานตามหลักสูตร US (Pre-K – Grade 5) สำหรับ TpT
-คงหัวข้อเดิมและเพิ่มรูปแบบย่อย (Sub-topics) แยกตามช่วงวัย
+คงหัวข้อเดิมและเพิ่มรูปแบบย่อย (Sub-topics) แยกตามช่วงวัย + บังคับไม่ให้โจทย์ซ้ำใน 1 หน้า
 """
 import math
 import random
+import re
 from dataclasses import dataclass, field
-from typing import Dict, List, Optional, Tuple
+from typing import Callable, Dict, List, Optional, Set, Tuple
 import illustrations as ill
 
 
@@ -25,7 +26,6 @@ NAMES = ["Anna", "Ben", "Cara", "Dan", "Emma", "Finn", "Gina", "Hugo", "Ivy", "J
 ITEMS = ["apples", "pencils", "stickers", "cookies", "books", "marbles", "crayons", "oranges", "balloons"]
 PLACES = ["park", "library", "classroom", "garden", "store", "playground"]
 
-# หัวข้อ + รูปแบบย่อยแยกตามช่วงวัย (US Curriculum / TpT)
 GRADE_TOPICS: Dict[str, List[str]] = {
     "Pre-K": [
         "Counting (1–5)",
@@ -120,7 +120,6 @@ GRADE_TOPICS: Dict[str, List[str]] = {
 
 
 def grade_typography(grade: str) -> Dict[str, float]:
-    """ขนาดตัวอักษรและภาพตามช่วงวัยจริง"""
     table = {
         "Pre-K": {"base_pt": 16.5, "header_pt": 22.0, "svg_scale": 1.35},
         "K":     {"base_pt": 15.0, "header_pt": 21.0, "svg_scale": 1.25},
@@ -134,7 +133,6 @@ def grade_typography(grade: str) -> Dict[str, float]:
 
 
 def recommended_problem_count(grade: str, topic: str) -> int:
-    """จำนวนข้อที่ลงตัวกับกริดและไม่เหลือช่องโหว่"""
     t = topic.lower()
     if "word problems" in t:
         return 6 if grade in ("Pre-K", "K", "1") else 8
@@ -153,6 +151,12 @@ def recommended_problem_count(grade: str, topic: str) -> int:
     return 18
 
 
+def _problem_signature(prob: Problem) -> Tuple[str, str]:
+    """ลายเซ็นโจทย์เพื่อตรวจซ้ำ (ไม่นับเครื่องหมายเท่ากับ/ขีดว่าง)"""
+    q_norm = re.sub(r"[=_\s]+", " ", prob.question.lower()).strip()
+    return (q_norm, prob.answer.strip().lower())
+
+
 def _attach_custom_image(prob: Problem, custom_images: Optional[List[str]], use_visual: bool) -> Problem:
     if use_visual and custom_images:
         uri = random.choice(custom_images)
@@ -168,9 +172,10 @@ def gen_addition(n=12, level="1", use_visual=True, custom_images=None, topic="Ad
     t = topic.lower()
     probs = []
     for i in range(1, n + 1):
+        svg = None
         if "within 5" in t or level == "Pre-K":
-            a, b = random.randint(1, 4), random.randint(1, 5 - 1)
-            b = min(b, 5 - a)
+            a = random.randint(1, 4)
+            b = random.randint(1, 5 - a)
         elif "within 10" in t or level == "K":
             a = random.randint(1, 8)
             b = random.randint(1, 10 - a)
@@ -189,16 +194,13 @@ def gen_addition(n=12, level="1", use_visual=True, custom_images=None, topic="Ad
         elif "2-digit (no regrouping)" in t:
             a = random.randint(1, 6) * 10 + random.randint(1, 4)
             b = random.randint(1, 3) * 10 + random.randint(1, 9 - (a % 10))
-            svg = None
         elif "2-digit (regrouping)" in t:
             a = random.randint(15, 68)
             b = random.randint(15, 29)
             if (a % 10) + (b % 10) < 10:
                 b = (b // 10) * 10 + (10 - (a % 10))
-            svg = None
         elif "multi-digit addition" in t:
             a, b = random.randint(1200, 5800), random.randint(1100, 3900)
-            svg = None
         elif level == "1":
             a, b = random.randint(1, 12), random.randint(1, 8)
         elif level == "2":
@@ -211,17 +213,11 @@ def gen_addition(n=12, level="1", use_visual=True, custom_images=None, topic="Ad
             a, b = random.randint(500, 5000), random.randint(250, 4000)
 
         ans_val = a + b
-        if "svg" not in locals():
-            svg = (
-                ill.number_line(0, ans_val, 1, highlight=[a, ans_val], jump_from=a, jump_to=ans_val)
-                if (use_visual and ans_val <= 20 and level in ("Pre-K", "K", "1"))
-                else None
-            )
+        if use_visual and ans_val <= 20 and level in ("Pre-K", "K", "1"):
+            svg = ill.number_line(0, ans_val, 1, highlight=[a, ans_val], jump_from=a, jump_to=ans_val)
         ans = str(ans_val)
         p = Problem(i, f"{a} + {b} = ______", ans, svg=svg, overlay_text=ans)
         probs.append(_attach_custom_image(p, custom_images, use_visual))
-        if "svg" in locals():
-            del svg
     return probs
 
 
@@ -229,6 +225,7 @@ def gen_subtraction(n=12, level="1", use_visual=True, custom_images=None, topic=
     t = topic.lower()
     probs = []
     for i in range(1, n + 1):
+        svg = None
         if "within 5" in t or level == "Pre-K":
             a = random.randint(2, 5)
             b = random.randint(1, a - 1)
@@ -242,8 +239,7 @@ def gen_subtraction(n=12, level="1", use_visual=True, custom_images=None, topic=
             a = random.randint(30, 88)
             b = random.randint(12, a - 10)
             if (a % 10) >= (b % 10):
-                b = (b // 10) * 10 + min(9, (a % 10) + 2)
-                b = min(b, a - 1)
+                b = min((b // 10) * 10 + min(9, (a % 10) + 2), a - 1)
         elif "multi-digit subtraction" in t:
             a = random.randint(3000, 9500)
             b = random.randint(1100, a - 500)
@@ -255,11 +251,8 @@ def gen_subtraction(n=12, level="1", use_visual=True, custom_images=None, topic=
             b = random.randint(5, a)
 
         ans_val = a - b
-        svg = (
-            ill.number_line(0, a, 1, highlight=[ans_val, a], jump_from=a, jump_to=ans_val)
-            if (use_visual and a <= 20 and level in ("Pre-K", "K", "1"))
-            else None
-        )
+        if use_visual and a <= 20 and level in ("Pre-K", "K", "1"):
+            svg = ill.number_line(0, a, 1, highlight=[ans_val, a], jump_from=a, jump_to=ans_val)
         ans = str(ans_val)
         p = Problem(i, f"{a} − {b} = ______", ans, svg=svg, overlay_text=ans)
         probs.append(_attach_custom_image(p, custom_images, use_visual))
@@ -270,42 +263,31 @@ def gen_multiplication(n=12, level="2", use_visual=True, custom_images=None, top
     t = topic.lower()
     probs = []
     for i in range(1, n + 1):
+        svg = None
         if "arrays" in t:
             a, b = random.randint(2, 5), random.randint(2, 5)
             svg = ill.array_grid(a, b) if use_visual else None
-            ans_val = a * b
-            q = f"{a} rows × {b} = ______"
+            ans_val, q = a * b, f"{a} rows × {b} = ______"
         elif "multiples of 10" in t:
-            a = random.randint(2, 9) * 10
-            b = random.randint(2, 9)
-            svg = None
-            ans_val = a * b
-            q = f"{a} × {b} = ______"
+            a, b = random.randint(2, 9) * 10, random.randint(2, 9)
+            ans_val, q = a * b, f"{a} × {b} = ______"
         elif "missing factors" in t:
-            b = random.randint(2, 9)
-            ans_val = random.randint(2, 9)
+            b, ans_val = random.randint(2, 9), random.randint(2, 9)
             a = b * ans_val
-            svg = None
-            q = f"___ × {b} = {a}"
-            p = Problem(i, q, str(ans_val), overlay_text=str(ans_val))
+            p = Problem(i, f"___ × {b} = {a}", str(ans_val), overlay_text=str(ans_val))
             probs.append(_attach_custom_image(p, custom_images, use_visual))
             continue
         elif "2-digit × 2-digit" in t or "multi-digit multiplication" in t:
             a, b = random.randint(12, 48), random.randint(11, 29)
-            svg = None
-            ans_val = a * b
-            q = f"{a} × {b} = ______"
+            ans_val, q = a * b, f"{a} × {b} = ______"
         elif "2-digit × 1-digit" in t:
             a, b = random.randint(12, 89), random.randint(2, 9)
-            svg = None
-            ans_val = a * b
-            q = f"{a} × {b} = ______"
+            ans_val, q = a * b, f"{a} × {b} = ______"
         else:
             max_f = 5 if level in ("1", "2") else (10 if level in ("3", "4") else 12)
             a, b = random.randint(2, max_f), random.randint(2, max_f)
             svg = ill.array_grid(a, b) if (use_visual and a <= 5 and b <= 5) else None
-            ans_val = a * b
-            q = f"{a} × {b} = ______"
+            ans_val, q = a * b, f"{a} × {b} = ______"
 
         ans = str(ans_val)
         p = Problem(i, q, ans, svg=svg, overlay_text=ans)
@@ -322,11 +304,9 @@ def gen_division(n=12, level="3", use_visual=False, custom_images=None, topic="D
         q_val = random.randint(2, max_div)
         if "remainders" in t:
             rem = random.randint(1, b - 1)
-            a = b * q_val + rem
-            ans = f"{q_val} R{rem}"
+            a, ans = b * q_val + rem, f"{q_val} R{rem}"
         else:
-            a = b * q_val
-            ans = str(q_val)
+            a, ans = b * q_val, str(q_val)
         p = Problem(i, f"{a} ÷ {b} = ______", ans, overlay_text=ans)
         probs.append(_attach_custom_image(p, custom_images, use_visual))
     return probs
@@ -338,8 +318,7 @@ def gen_mixed(n=12, level="2", use_visual=False, custom_images=None, topic="Mixe
     for i in range(1, n + 1):
         if "pemdas" in t or "order of operations" in t:
             a, b, c = random.randint(2, 8), random.randint(2, 6), random.randint(2, 5)
-            ans_val = a + b * c
-            q = f"{a} + {b} × {c} = ______"
+            ans_val, q = a + b * c, f"{a} + {b} × {c} = ______"
         elif "to 100" in t or level == "2":
             if random.choice([True, False]):
                 a, b = random.randint(10, 60), random.randint(10, 35)
@@ -379,16 +358,13 @@ def gen_mixed(n=12, level="2", use_visual=False, custom_images=None, topic="Mixe
 def gen_fact_families(n=12, level="1", use_visual=False, custom_images=None, topic="Fact Families"):
     probs = []
     for i in range(1, n + 1):
+        a, b = random.randint(2, 9), random.randint(2, 9)
         if "mul/div" in topic.lower():
-            a, b = random.randint(2, 9), random.randint(2, 9)
             c = a * b
-            ans = f"{c}÷{a}={b}"
-            q = f"Family ({a}, {b}, {c}): {c} ÷ {a} = ___"
+            ans, q = f"{c}÷{a}={b}", f"Family ({a}, {b}, {c}): {c} ÷ {a} = ___"
         else:
-            a, b = random.randint(2, 9), random.randint(2, 9)
             c = a + b
-            ans = f"{c}−{a}={b}"
-            q = f"Family ({a}, {b}, {c}): {c} − {a} = ___"
+            ans, q = f"{c}−{a}={b}", f"Family ({a}, {b}, {c}): {c} − {a} = ___"
         p = Problem(i, q, ans, overlay_text=ans)
         probs.append(_attach_custom_image(p, custom_images, use_visual))
     return probs
@@ -397,9 +373,7 @@ def gen_fact_families(n=12, level="1", use_visual=False, custom_images=None, top
 def gen_word_problems(n=8, level="2", use_visual=True, custom_images=None, topic="Word Problems"):
     probs = []
     for i in range(1, n + 1):
-        name = random.choice(NAMES)
-        item = random.choice(ITEMS)
-        place = random.choice(PLACES)
+        name, item, place = random.choice(NAMES), random.choice(ITEMS), random.choice(PLACES)
         kind = random.choice(["add", "sub", "mul"])
         if kind == "add" or level in ("Pre-K", "K", "1"):
             a = random.randint(1, 8 if level in ("Pre-K", "K") else 25)
@@ -436,8 +410,7 @@ def gen_fractions(n=10, level="3", use_visual=True, custom_images=None, topic="F
             den = random.choice([2, 3, 4, 5, 6, 8])
         num = random.randint(1, den - 1)
         if "unlike" in t:
-            den2 = 4 if den == 2 else 6
-            num2 = 1
+            den2, num2 = (4 if den == 2 else 6), 1
             g = math.gcd(num * den2 + num2 * den, den * den2)
             ans = f"{(num*den2+num2*den)//g}/{(den*den2)//g}"
             q = f"{num}/{den} + {num2}/{den2} = ___"
@@ -451,12 +424,10 @@ def gen_fractions(n=10, level="3", use_visual=True, custom_images=None, topic="F
             svg = ill.fraction_bar(num, den) if use_visual else None
         elif "equivalent" in t:
             k = random.randint(2, 3)
-            ans = f"{num*k}/{den*k}"
-            q = f"{num}/{den} = ___/{den*k}"
+            ans, q = f"{num*k}/{den*k}", f"{num}/{den} = ___/{den*k}"
             svg = ill.fraction_circle(num, den) if use_visual else None
         else:
-            ans = f"{num}/{den}"
-            q = "Fraction shaded: ___"
+            ans, q = f"{num}/{den}", "Fraction shaded: ___"
             svg = ill.fraction_circle(num, den) if use_visual else None
         p = Problem(i, q, ans, svg=svg, overlay_text=ans)
         probs.append(_attach_custom_image(p, custom_images, use_visual))
@@ -491,19 +462,15 @@ def gen_place_value(n=10, level="2", use_visual=True, custom_images=None, topic=
     for i in range(1, n + 1):
         if "teen" in t or level in ("K", "1"):
             num = random.randint(11, 19)
-            tens, ones = num // 10, num % 10
-            svg = ill.base_ten(0, tens, ones) if use_visual else None
+            svg = ill.base_ten(0, num // 10, num % 10) if use_visual else None
             q, ans = "Blocks value: ___", str(num)
         elif "expanded" in t:
             h, tens, ones = random.randint(1, 9), random.randint(1, 9), random.randint(1, 9)
             num = h * 100 + tens * 10 + ones
-            q, ans = f"{h*100} + {tens*10} + {ones} = ___", str(num)
-            svg = None
+            q, ans, svg = f"{h*100} + {tens*10} + {ones} = ___", str(num), None
         elif "decimals" in t:
             a, b = random.randint(1, 9), random.randint(1, 9)
-            ans = f"{a}.{b}"
-            q = f"{a} ones + {b} tenths = ___"
-            svg = None
+            q, ans, svg = f"{a} ones + {b} tenths = ___", f"{a}.{b}", None
         else:
             h = 0 if level == "1" else random.randint(1, 9)
             tens, ones = random.randint(1, 9), random.randint(1, 9)
@@ -552,7 +519,7 @@ def gen_shapes(n=6, level="Pre-K", use_visual=True, custom_images=None, topic="S
     return probs
 
 
-def _dispatch_topic(topic: str):
+def _dispatch_topic(topic: str) -> Callable:
     t = topic.lower()
     if "more or less" in t:
         return gen_compare
@@ -584,6 +551,53 @@ def _dispatch_topic(topic: str):
 GENERATOR_MAP = {t: _dispatch_topic(t) for ts in GRADE_TOPICS.values() for t in ts}
 
 
+def _dedupe_page_problems(
+    fn: Callable,
+    n: int,
+    level: str,
+    use_visual: bool,
+    custom_images: Optional[List[str]],
+    topic: str,
+    blocked_sigs: Optional[Set[Tuple[str, str]]] = None,
+) -> List[Problem]:
+    """กรองไม่ให้โจทย์ซ้ำในหน้าเดียวกัน (และหลีกเลี่ยงซ้ำข้ามหน้าในโหมด Batch)"""
+    unique: List[Problem] = []
+    seen_local: Set[Tuple[str, str]] = set()
+    blocked = blocked_sigs or set()
+
+    # รอบที่ 1: พยายามเลี่ยงทั้งในหน้าและข้ามหน้า
+    for _ in range(max(n * 25, 120)):
+        if len(unique) >= n:
+            break
+        batch = fn(n=n, level=level, use_visual=use_visual, custom_images=custom_images, topic=topic)
+        for p in batch:
+            sig = _problem_signature(p)
+            if sig not in seen_local and sig not in blocked:
+                seen_local.add(sig)
+                unique.append(p)
+                if len(unique) >= n:
+                    break
+
+    # รอบที่ 2: ถ้าโจทย์ในหมวดมีขอบเขตจำกัด ให้อย่างน้อยที่สุดห้ามซ้ำในหน้าเดียวกัน
+    if len(unique) < n:
+        for _ in range(max(n * 25, 120)):
+            if len(unique) >= n:
+                break
+            batch = fn(n=n, level=level, use_visual=use_visual, custom_images=custom_images, topic=topic)
+            for p in batch:
+                sig = _problem_signature(p)
+                if sig not in seen_local:
+                    seen_local.add(sig)
+                    unique.append(p)
+                    if len(unique) >= n:
+                        break
+
+    # เรียงเลขข้อใหม่ 1..n เสมอ
+    for idx, p in enumerate(unique, start=1):
+        p.number = idx
+    return unique
+
+
 def generate(
     topic: str,
     n: int,
@@ -591,8 +605,17 @@ def generate(
     use_visual: bool = True,
     seed: Optional[int] = None,
     custom_images: Optional[List[str]] = None,
+    blocked_sigs: Optional[Set[Tuple[str, str]]] = None,
 ) -> List[Problem]:
     if seed is not None:
         random.seed(seed)
     fn = _dispatch_topic(topic)
-    return fn(n=n, level=level, use_visual=use_visual, custom_images=custom_images, topic=topic)
+    return _dedupe_page_problems(
+        fn=fn,
+        n=n,
+        level=level,
+        use_visual=use_visual,
+        custom_images=custom_images,
+        topic=topic,
+        blocked_sigs=blocked_sigs,
+    )
